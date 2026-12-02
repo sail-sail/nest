@@ -6,7 +6,8 @@
     "antfu.unocss",
     "vue.volar",
     "hongyan-prettyjson.pretty-json-vscode",
-    "dbaeumer.vscode-eslint"
+    "dbaeumer.vscode-eslint",
+    "luisclementdev.npm-visual-manager"
   ],
   "unwantedRecommendations": [
     "mattpocock.ts-error-translator"
