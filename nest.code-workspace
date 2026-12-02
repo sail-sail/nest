@@ -57,7 +57,7 @@
     "js/ts.preferences.importModuleSpecifier": "relative",
     "diffEditor.ignoreTrimWhitespace": true,
     "explorer.copyRelativePathSeparator": "/",
-    "vue.autoInsert.dotValue": true,
+    "vue.autoInsert.dotValue": false,
     "vue.inlayHints.destructuredProps": true,
     "vue.inlayHints.inlineHandlerLeading": false,
     "vue.inlayHints.missingProps": true,
@@ -86,6 +86,29 @@
     "git.enableSmartCommit": true,
     "diffEditor.experimental.showMoves": true,
     "diffEditor.experimental.useTrueInlineView": true,
-    "rust-analyzer.initializeStopped": true
+    "rust-analyzer.initializeStopped": true,
+    "npm-visual-manager.ignoredPackages": [
+      {
+        "name": "@dcloudio/uni-app-harmony"
+      },
+      {
+        "name": "@dcloudio/uni-components"
+      },
+      {
+        "name": "@dcloudio/vite-plugin-uni"
+      },
+      {
+        "name": "vite"
+      },
+      {
+        "name": "typescript"
+      },
+      {
+        "name": "pinia"
+      },
+      {
+        "name": "path-to-regexp"
+      }
+    ]
   }
 }
