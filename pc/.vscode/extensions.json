@@ -14,7 +14,8 @@
     "denoland.vscode-deno",
     "johnsoncodehk.vscode-tsconfig-helper",
     "jacobpfeifer.pfeifer-hurl",
-    "dbaeumer.vscode-eslint"
+    "dbaeumer.vscode-eslint",
+    "luisclementdev.npm-visual-manager"
   ],
   "unwantedRecommendations": [
     "mattpocock.ts-error-translator"
