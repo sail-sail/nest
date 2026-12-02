@@ -1010,6 +1010,10 @@ watch(
   () => {
     if (showBuildIn) {
       tableColumns = getTableColumns();
+      search = {
+        ...search,
+        ...builtInSearch,
+      };
       return;
     }
     const keys = Object.keys(builtInSearch);
@@ -1050,7 +1054,9 @@ function getDataSearch() {
     ...search,
     idsChecked: undefined,
   };
-  Object.assign(search2, builtInSearch);
+  if (!showBuildIn) {
+    Object.assign(search2, builtInSearch);
+  }
   if (idsChecked) {
     search2.ids = selectedIds;
   }
