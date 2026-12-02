@@ -20,7 +20,8 @@
     "ponetto.vscode-diff-viewer",
     "johnsoncodehk.vscode-tsconfig-helper",
     "jacobpfeifer.pfeifer-hurl",
-    "hongyan-prettyjson.pretty-json-vscode"
+    "hongyan-prettyjson.pretty-json-vscode",
+    "luisclementdev.npm-visual-manager"
   ],
   "unwantedRecommendations": [
     "mattpocock.ts-error-translator"
