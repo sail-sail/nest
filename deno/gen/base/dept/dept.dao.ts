@@ -137,13 +137,13 @@ async function getWhereQuery(
     whereQuery += ` and t.lbl like ${ args.push("%" + sqlLike(search?.lbl_like) + "%") }`;
   }
   if (search?.usr_ids != null) {
-    whereQuery += ` and base_usr.id in (${ args.push(search.usr_ids) })`;
+    whereQuery += ` and t.id in (select base_dept_usr.dept_id from base_dept_usr where base_dept_usr.is_deleted=${ args.push(search?.is_deleted ?? 0) } and base_dept_usr.usr_id in (${ args.push(search.usr_ids) }))`;
   }
   if (search?.usr_ids_is_null) {
-    whereQuery += ` and base_usr.id is null`;
+    whereQuery += ` and not exists (select 1 from base_dept_usr where base_dept_usr.dept_id=t.id and base_dept_usr.is_deleted=${ args.push(search?.is_deleted ?? 0) })`;
   }
   if (isNotEmpty(search?.usr_ids_lbl_like)) {
-    whereQuery += ` and base_usr.lbl like ${ args.push("%" + sqlLike(search?.usr_ids_lbl_like) + "%") }`;
+    whereQuery += ` and t.id in (select base_dept_usr.dept_id from base_dept_usr inner join base_usr on base_usr.id=base_dept_usr.usr_id where base_dept_usr.is_deleted=${ args.push(search?.is_deleted ?? 0) } and base_usr.is_deleted=${ args.push(search?.is_deleted ?? 0) } and base_usr.lbl like ${ args.push("%" + sqlLike(search?.usr_ids_lbl_like) + "%") })`;
   }
   if (search?.is_locked != null) {
     whereQuery += ` and t.is_locked in (${ args.push(search.is_locked) })`;
@@ -231,12 +231,6 @@ async function getFromQuery(
   const is_deleted = search?.is_deleted ?? 0;
   let fromQuery = `base_dept t
   left join base_dept parent_id_lbl on parent_id_lbl.id=t.parent_id
-  left join base_dept_usr
-    on base_dept_usr.dept_id=t.id
-    and base_dept_usr.is_deleted=${ args.push(is_deleted) }
-  left join base_usr
-    on base_dept_usr.usr_id=base_usr.id
-    and base_usr.is_deleted=${ args.push(is_deleted) }
   left join(select
   json_objectagg(base_dept_usr.order_by,base_usr.id) usr_ids,
   json_objectagg(base_dept_usr.order_by,base_usr.lbl) usr_ids_lbl,

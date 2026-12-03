@@ -128,22 +128,22 @@ async function getWhereQuery(
     whereQuery += ` and t.lbl like ${ args.push("%" + sqlLike(search?.lbl_like) + "%") }`;
   }
   if (search?.domain_ids != null) {
-    whereQuery += ` and base_domain.id in (${ args.push(search.domain_ids) })`;
+    whereQuery += ` and t.id in (select base_tenant_domain.tenant_id from base_tenant_domain where base_tenant_domain.is_deleted=${ args.push(search?.is_deleted ?? 0) } and base_tenant_domain.domain_id in (${ args.push(search.domain_ids) }))`;
   }
   if (search?.domain_ids_is_null) {
-    whereQuery += ` and base_domain.id is null`;
+    whereQuery += ` and not exists (select 1 from base_tenant_domain where base_tenant_domain.tenant_id=t.id and base_tenant_domain.is_deleted=${ args.push(search?.is_deleted ?? 0) })`;
   }
   if (isNotEmpty(search?.domain_ids_lbl_like)) {
-    whereQuery += ` and base_domain.lbl like ${ args.push("%" + sqlLike(search?.domain_ids_lbl_like) + "%") }`;
+    whereQuery += ` and t.id in (select base_tenant_domain.tenant_id from base_tenant_domain inner join base_domain on base_domain.id=base_tenant_domain.domain_id where base_tenant_domain.is_deleted=${ args.push(search?.is_deleted ?? 0) } and base_domain.is_deleted=${ args.push(search?.is_deleted ?? 0) } and base_domain.lbl like ${ args.push("%" + sqlLike(search?.domain_ids_lbl_like) + "%") })`;
   }
   if (search?.menu_ids != null) {
-    whereQuery += ` and base_menu.id in (${ args.push(search.menu_ids) })`;
+    whereQuery += ` and t.id in (select base_tenant_menu.tenant_id from base_tenant_menu where base_tenant_menu.is_deleted=${ args.push(search?.is_deleted ?? 0) } and base_tenant_menu.menu_id in (${ args.push(search.menu_ids) }))`;
   }
   if (search?.menu_ids_is_null) {
-    whereQuery += ` and base_menu.id is null`;
+    whereQuery += ` and not exists (select 1 from base_tenant_menu where base_tenant_menu.tenant_id=t.id and base_tenant_menu.is_deleted=${ args.push(search?.is_deleted ?? 0) })`;
   }
   if (isNotEmpty(search?.menu_ids_lbl_like)) {
-    whereQuery += ` and base_menu.lbl like ${ args.push("%" + sqlLike(search?.menu_ids_lbl_like) + "%") }`;
+    whereQuery += ` and t.id in (select base_tenant_menu.tenant_id from base_tenant_menu inner join base_menu on base_menu.id=base_tenant_menu.menu_id where base_tenant_menu.is_deleted=${ args.push(search?.is_deleted ?? 0) } and base_menu.is_deleted=${ args.push(search?.is_deleted ?? 0) } and base_menu.lbl like ${ args.push("%" + sqlLike(search?.menu_ids_lbl_like) + "%") })`;
   }
   if (search?.title != null) {
     whereQuery += ` and t.title=${ args.push(search.title) }`;
@@ -242,12 +242,6 @@ async function getFromQuery(
   
   const is_deleted = search?.is_deleted ?? 0;
   let fromQuery = `base_tenant t
-  left join base_tenant_domain
-    on base_tenant_domain.tenant_id=t.id
-    and base_tenant_domain.is_deleted=${ args.push(is_deleted) }
-  left join base_domain
-    on base_tenant_domain.domain_id=base_domain.id
-    and base_domain.is_deleted=${ args.push(is_deleted) }
   left join(select
   json_objectagg(base_tenant_domain.order_by,base_domain.id) domain_ids,
   json_objectagg(base_tenant_domain.order_by,base_domain.lbl) domain_ids_lbl,
@@ -257,12 +251,6 @@ async function getFromQuery(
   inner join base_tenant on base_tenant.id=base_tenant_domain.tenant_id
   where base_tenant_domain.is_deleted=${ args.push(is_deleted) }
   group by tenant_id) _domain on _domain.tenant_id=t.id
-  left join base_tenant_menu
-    on base_tenant_menu.tenant_id=t.id
-    and base_tenant_menu.is_deleted=${ args.push(is_deleted) }
-  left join base_menu
-    on base_tenant_menu.menu_id=base_menu.id
-    and base_menu.is_deleted=${ args.push(is_deleted) }
   left join(select
   json_objectagg(base_tenant_menu.order_by,base_menu.id) menu_ids,
   json_objectagg(base_tenant_menu.order_by,base_menu.lbl) menu_ids_lbl,

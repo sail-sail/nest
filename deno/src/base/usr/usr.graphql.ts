@@ -10,6 +10,8 @@ defineGraphql(usr_resolver, /* GraphQL */ `
   }
 
   type GetLoginInfo {
+    "用户 ID"
+    usr_id: UsrId!
     lbl: String!
     username: String!
     role_codes: [String!]!

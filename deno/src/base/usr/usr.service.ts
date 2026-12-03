@@ -45,8 +45,8 @@ import {
 
 // 角色
 import {
-  findByIdsRole,
-} from "/gen/base/role/role.dao.ts";
+  findCodesByIdsRole,
+} from "/src/base/role/role.dao.ts";
 
 import type {
   MutationLoginArgs,
@@ -199,14 +199,12 @@ export async function login(
     lang,
   });
   const role_ids = usr_info_model.role_ids || [ ];
-  const role_models = await findByIdsRole(
+  const role_codes = await findCodesByIdsRole(
     role_ids,
     {
       is_debug: false,
     },
   );
-  const role_codes = role_models
-    .map((item) => item.code);
 
   const org_ids = usr_info_model.org_ids || [ ];
   const orgModels = await findAllOrg(
@@ -261,14 +259,12 @@ export async function getLoginInfo(): Promise<GetLoginInfo> {
   
   // 用户拥有的角色编码
   const role_ids = usr_model.role_ids || [ ];
-  const role_models = await findByIdsRole(
+  const role_codes = await findCodesByIdsRole(
     role_ids,
     {
       is_debug: false,
     },
   );
-  const role_codes = role_models
-    .map((item) => item.code);
   
   const org_ids = usr_model.org_ids || [ ];
   const orgModels = await findAllOrg(
@@ -290,6 +286,7 @@ export async function getLoginInfo(): Promise<GetLoginInfo> {
     }
   }
   return {
+    usr_id: id,
     lbl: usr_model.lbl,
     username: usr_model.username,
     role_codes,
