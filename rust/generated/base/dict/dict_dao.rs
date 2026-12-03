@@ -58,6 +58,7 @@ use crate::common::dict_detail::dict_detail_dao::get_dict;
 use super::dict_model::*;
 
 // 系统字典明细
+#[allow(unused_imports)]
 use crate::base::dict_detail::dict_detail_dao::{
   find_all_dict_detail,
   create_dict_detail,
