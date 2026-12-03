@@ -52,6 +52,7 @@ use crate::common::context::{
   get_auth_org_id,
 };
 use crate::common::exceptions::service_exception::ServiceException;
+use crate::common::validators::ValidateMode;
 
 use crate::common::gql::model::{
   PageInput,
@@ -71,7 +72,7 @@ use crate::base::org::org_model::OrgId;
 use crate::base::usr::usr_dao::find_by_id_usr;
 
 #[allow(unused_variables)]
-async fn get_where_query(
+fn get_where_query(
   args: &mut QueryArgs,
   search: Option<&DeptSearch>,
   options: Option<&Options>,
@@ -213,6 +214,8 @@ async fn get_where_query(
   // 部门负责人
   {
     if let Some(usr_ids) = search.and_then(|item| item.usr_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_dept_usr.dept_id from base_dept_usr where base_dept_usr.is_deleted=? and base_dept_usr.usr_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if usr_ids.is_empty() {
           String::from("null")
@@ -225,9 +228,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_usr.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -236,7 +238,8 @@ async fn get_where_query(
       None => false,
     };
     if usr_ids_is_null {
-      where_query.push_str(" and t.usr_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_dept_usr where base_dept_usr.dept_id=t.id and base_dept_usr.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -245,7 +248,9 @@ async fn get_where_query(
       None => None,
     };
     if let Some(usr_ids_lbl_like) = usr_ids_lbl_like && !usr_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_usr.lbl like ?");
+      where_query.push_str(" and t.id in (select base_dept_usr.dept_id from base_dept_usr inner join base_usr on base_usr.id=base_dept_usr.usr_id where base_dept_usr.is_deleted=? and base_usr.is_deleted=? and base_usr.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&usr_ids_lbl_like)).into());
     }
   }
@@ -563,7 +568,7 @@ async fn get_where_query(
 }
 
 #[allow(unused_variables)]
-async fn get_from_query(
+fn get_from_query(
   args: &mut QueryArgs,
   search: Option<&DeptSearch>,
   options: Option<&Options>,
@@ -575,15 +580,13 @@ async fn get_from_query(
   
   let from_query = r#"base_dept t
   left join base_dept parent_id_lbl on parent_id_lbl.id=t.parent_id
-  left join base_dept_usr on base_dept_usr.dept_id=t.id and base_dept_usr.is_deleted=?
-  left join base_usr on base_dept_usr.usr_id=base_usr.id and base_usr.is_deleted=?
   left join (select json_objectagg(base_dept_usr.order_by,base_usr.id) usr_ids,
   json_objectagg(base_dept_usr.order_by,base_usr.lbl) usr_ids_lbl,
   base_dept.id dept_id from base_dept_usr
   inner join base_usr on base_usr.id=base_dept_usr.usr_id
   inner join base_dept on base_dept.id=base_dept_usr.dept_id where base_dept_usr.is_deleted=?
   group by dept_id) _usr on _usr.dept_id=t.id"#.to_owned();
-  for _ in 0..3 {
+  for _ in 0..1 {
     args.push(is_deleted.into());
   }
   Ok(from_query)
@@ -718,8 +721,8 @@ pub async fn find_all_dept(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let mut sort = sort.unwrap_or_default();
   
@@ -991,8 +994,8 @@ pub async fn find_count_dept(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select count(1) total from(select 1 from {from_query} where {where_query} group by t.id) t"#);
   
@@ -1066,7 +1069,7 @@ pub async fn find_count_dept(
 // MARK: get_field_comments_dept
 /// 获取部门字段注释
 #[allow(unused_mut)]
-pub async fn get_field_comments_dept(
+pub fn get_field_comments_dept(
   _options: Option<Options>,
 ) -> Result<DeptFieldComment> {
   
@@ -1561,8 +1564,8 @@ pub async fn exists_dept(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select exists(select 1 from {from_query} where {where_query} group by t.id)"#);
   
@@ -3731,8 +3734,8 @@ pub async fn find_last_order_by_dept(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select f.order_by from (select t.order_by
   from {from_query} where {where_query} group by t.id order by t.order_by desc limit 1) f"#);
@@ -3839,4 +3842,44 @@ pub async fn validate_option_dept(
   };
   
   Ok(model)
+}
+
+// MARK: validate_dept
+/// 校验部门增加和修改时的输入
+/// 注意: 必须保持同步函数(不要加 async), 函数体内不允许出现 .await
+/// 需要异步资源的提示文案(i18n 翻译/动态页面字段)请在 service 层处理
+#[allow(unused_variables, unused_imports, dead_code)]
+pub fn validate_dept(
+  input: &DeptInput,
+  mode: ValidateMode,
+) -> Result<()> {
+  
+  use crate::common::validators::required::required;
+  use crate::common::validators::chars_max_length::chars_max_length;
+  
+  // 新增时校验必填
+  if mode == ValidateMode::Create {
+  
+    // 名称
+    required(
+      input.lbl.as_ref().filter(|s| !s.is_empty()).is_none(),
+      "名称",
+    )?;
+  }
+  
+  // 名称
+  chars_max_length(
+    input.lbl.clone(),
+    22,
+    "名称",
+  )?;
+  
+  // 备注
+  chars_max_length(
+    input.rem.clone(),
+    100,
+    "备注",
+  )?;
+  
+  Ok(())
 }

@@ -65,7 +65,7 @@
     "js/ts.preferences.importModuleSpecifier": "relative",
     "diffEditor.ignoreTrimWhitespace": true,
     "explorer.copyRelativePathSeparator": "/",
-    "vue.autoInsert.dotValue": true,
+    "vue.autoInsert.dotValue": false,
     "vue.inlayHints.destructuredProps": true,
     "vue.inlayHints.inlineHandlerLeading": false,
     "vue.inlayHints.missingProps": true,
@@ -115,6 +115,29 @@
     // 而 rustup 带的 rust-analyzer.exe(1.99.1) 仍按 boolean 解析, 会报
     // invalid config value: /inlayHints/implicitDrops/enable
     // 这里显式给 boolean 覆盖默认值; 等扩展与 server 版本对齐后可删掉
-    "rust-analyzer.inlayHints.implicitDrops.enable": false
+    "rust-analyzer.inlayHints.implicitDrops.enable": false,
+    "npm-visual-manager.ignoredPackages": [
+      {
+        "name": "@dcloudio/uni-app-harmony"
+      },
+      {
+        "name": "@dcloudio/uni-components"
+      },
+      {
+        "name": "@dcloudio/vite-plugin-uni"
+      },
+      {
+        "name": "vite"
+      },
+      {
+        "name": "typescript"
+      },
+      {
+        "name": "pinia"
+      },
+      {
+        "name": "path-to-regexp"
+      }
+    ]
   }
 }

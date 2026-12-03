@@ -51,6 +51,7 @@ use crate::common::context::{
   get_is_creating,
 };
 use crate::common::exceptions::service_exception::ServiceException;
+use crate::common::validators::ValidateMode;
 
 use crate::common::gql::model::{
   PageInput,
@@ -76,7 +77,7 @@ use crate::base::usr::usr_model::UsrId;
 use crate::base::usr::usr_dao::find_by_id_usr;
 
 #[allow(unused_variables)]
-async fn get_where_query(
+fn get_where_query(
   args: &mut QueryArgs,
   search: Option<&RoleSearch>,
   options: Option<&Options>,
@@ -248,6 +249,8 @@ async fn get_where_query(
   // 菜单权限
   {
     if let Some(menu_ids) = search.and_then(|item| item.menu_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_role_menu.role_id from base_role_menu where base_role_menu.is_deleted=? and base_role_menu.menu_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if menu_ids.is_empty() {
           String::from("null")
@@ -260,9 +263,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_menu.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -271,7 +273,8 @@ async fn get_where_query(
       None => false,
     };
     if menu_ids_is_null {
-      where_query.push_str(" and t.menu_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_role_menu where base_role_menu.role_id=t.id and base_role_menu.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -280,13 +283,17 @@ async fn get_where_query(
       None => None,
     };
     if let Some(menu_ids_lbl_like) = menu_ids_lbl_like && !menu_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_menu.lbl like ?");
+      where_query.push_str(" and t.id in (select base_role_menu.role_id from base_role_menu inner join base_menu on base_menu.id=base_role_menu.menu_id where base_role_menu.is_deleted=? and base_menu.is_deleted=? and base_menu.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&menu_ids_lbl_like)).into());
     }
   }
   // 按钮权限
   {
     if let Some(permit_ids) = search.and_then(|item| item.permit_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_role_permit.role_id from base_role_permit where base_role_permit.is_deleted=? and base_role_permit.permit_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if permit_ids.is_empty() {
           String::from("null")
@@ -299,9 +306,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_permit.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -310,7 +316,8 @@ async fn get_where_query(
       None => false,
     };
     if permit_ids_is_null {
-      where_query.push_str(" and t.permit_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_role_permit where base_role_permit.role_id=t.id and base_role_permit.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -319,13 +326,16 @@ async fn get_where_query(
       None => None,
     };
     if let Some(permit_ids_lbl_like) = permit_ids_lbl_like && !permit_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_permit.lbl like ?");
+      where_query.push_str(" and t.id in (select base_role_permit.role_id from base_role_permit inner join base_permit on base_permit.id=base_role_permit.permit_id where base_role_permit.is_deleted=? and base_permit.lbl like ?)");
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&permit_ids_lbl_like)).into());
     }
   }
   // 数据权限
   {
     if let Some(data_permit_ids) = search.and_then(|item| item.data_permit_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_role_data_permit.role_id from base_role_data_permit where base_role_data_permit.is_deleted=? and base_role_data_permit.data_permit_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if data_permit_ids.is_empty() {
           String::from("null")
@@ -338,9 +348,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_data_permit.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -349,12 +358,15 @@ async fn get_where_query(
       None => false,
     };
     if data_permit_ids_is_null {
-      where_query.push_str(" and t.data_permit_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_role_data_permit where base_role_data_permit.role_id=t.id and base_role_data_permit.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   // 字段权限
   {
     if let Some(field_permit_ids) = search.and_then(|item| item.field_permit_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_role_field_permit.role_id from base_role_field_permit where base_role_field_permit.is_deleted=? and base_role_field_permit.field_permit_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if field_permit_ids.is_empty() {
           String::from("null")
@@ -367,9 +379,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_field_permit.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -378,7 +389,8 @@ async fn get_where_query(
       None => false,
     };
     if field_permit_ids_is_null {
-      where_query.push_str(" and t.field_permit_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_role_field_permit where base_role_field_permit.role_id=t.id and base_role_field_permit.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -387,7 +399,8 @@ async fn get_where_query(
       None => None,
     };
     if let Some(field_permit_ids_lbl_like) = field_permit_ids_lbl_like && !field_permit_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_field_permit.lbl like ?");
+      where_query.push_str(" and t.id in (select base_role_field_permit.role_id from base_role_field_permit inner join base_field_permit on base_field_permit.id=base_role_field_permit.field_permit_id where base_role_field_permit.is_deleted=? and base_field_permit.lbl like ?)");
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&field_permit_ids_lbl_like)).into());
     }
   }
@@ -665,7 +678,7 @@ async fn get_where_query(
 }
 
 #[allow(unused_variables)]
-async fn get_from_query(
+fn get_from_query(
   args: &mut QueryArgs,
   search: Option<&RoleSearch>,
   options: Option<&Options>,
@@ -676,38 +689,30 @@ async fn get_from_query(
     .unwrap_or(0);
   
   let from_query = r#"base_role t
-  left join base_role_menu on base_role_menu.role_id=t.id and base_role_menu.is_deleted=?
-  left join base_menu on base_role_menu.menu_id=base_menu.id and base_menu.is_deleted=?
   left join (select json_objectagg(base_role_menu.order_by,base_menu.id) menu_ids,
   json_objectagg(base_role_menu.order_by,base_menu.lbl) menu_ids_lbl,
   base_role.id role_id from base_role_menu
   inner join base_menu on base_menu.id=base_role_menu.menu_id
   inner join base_role on base_role.id=base_role_menu.role_id where base_role_menu.is_deleted=?
   group by role_id) _menu on _menu.role_id=t.id
-  left join base_role_permit on base_role_permit.role_id=t.id and base_role_permit.is_deleted=?
-  left join base_permit on base_role_permit.permit_id=base_permit.id
   left join (select json_objectagg(base_role_permit.order_by,base_permit.id) permit_ids,
   json_objectagg(base_role_permit.order_by,base_permit.lbl) permit_ids_lbl,
   base_role.id role_id from base_role_permit
   inner join base_permit on base_permit.id=base_role_permit.permit_id
   inner join base_role on base_role.id=base_role_permit.role_id where base_role_permit.is_deleted=?
   group by role_id) _permit on _permit.role_id=t.id
-  left join base_role_data_permit on base_role_data_permit.role_id=t.id and base_role_data_permit.is_deleted=?
-  left join base_data_permit on base_role_data_permit.data_permit_id=base_data_permit.id and base_data_permit.is_deleted=?
   left join (select json_objectagg(base_role_data_permit.order_by,base_data_permit.id) data_permit_ids,
   base_role.id role_id from base_role_data_permit
   inner join base_data_permit on base_data_permit.id=base_role_data_permit.data_permit_id
   inner join base_role on base_role.id=base_role_data_permit.role_id where base_role_data_permit.is_deleted=?
   group by role_id) _data_permit on _data_permit.role_id=t.id
-  left join base_role_field_permit on base_role_field_permit.role_id=t.id and base_role_field_permit.is_deleted=?
-  left join base_field_permit on base_role_field_permit.field_permit_id=base_field_permit.id
   left join (select json_objectagg(base_role_field_permit.order_by,base_field_permit.id) field_permit_ids,
   json_objectagg(base_role_field_permit.order_by,base_field_permit.lbl) field_permit_ids_lbl,
   base_role.id role_id from base_role_field_permit
   inner join base_field_permit on base_field_permit.id=base_role_field_permit.field_permit_id
   inner join base_role on base_role.id=base_role_field_permit.role_id where base_role_field_permit.is_deleted=?
   group by role_id) _field_permit on _field_permit.role_id=t.id"#.to_owned();
-  for _ in 0..10 {
+  for _ in 0..4 {
     args.push(is_deleted.into());
   }
   Ok(from_query)
@@ -872,8 +877,8 @@ pub async fn find_all_role(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let mut sort = sort.unwrap_or_default();
   
@@ -1202,8 +1207,8 @@ pub async fn find_count_role(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select count(1) total from(select 1 from {from_query} where {where_query} group by t.id) t"#);
   
@@ -1277,7 +1282,7 @@ pub async fn find_count_role(
 // MARK: get_field_comments_role
 /// 获取角色字段注释
 #[allow(unused_mut)]
-pub async fn get_field_comments_role(
+pub fn get_field_comments_role(
   _options: Option<Options>,
 ) -> Result<RoleFieldComment> {
   
@@ -1808,8 +1813,8 @@ pub async fn exists_role(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select exists(select 1 from {from_query} where {where_query} group by t.id)"#);
   
@@ -4495,8 +4500,8 @@ pub async fn find_last_order_by_role(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select f.order_by from (select t.order_by
   from {from_query} where {where_query} group by t.id order by t.order_by desc limit 1) f"#);
@@ -4603,4 +4608,58 @@ pub async fn validate_option_role(
   };
   
   Ok(model)
+}
+
+// MARK: validate_role
+/// 校验角色增加和修改时的输入
+/// 注意: 必须保持同步函数(不要加 async), 函数体内不允许出现 .await
+/// 需要异步资源的提示文案(i18n 翻译/动态页面字段)请在 service 层处理
+#[allow(unused_variables, unused_imports, dead_code)]
+pub fn validate_role(
+  input: &RoleInput,
+  mode: ValidateMode,
+) -> Result<()> {
+  
+  use crate::common::validators::required::required;
+  use crate::common::validators::chars_max_length::chars_max_length;
+  
+  // 新增时校验必填
+  if mode == ValidateMode::Create {
+  
+    // 名称
+    required(
+      input.lbl.as_ref().filter(|s| !s.is_empty()).is_none(),
+      "名称",
+    )?;
+  }
+  
+  // 编码
+  chars_max_length(
+    input.code.clone(),
+    45,
+    "编码",
+  )?;
+  
+  // 名称
+  chars_max_length(
+    input.lbl.clone(),
+    45,
+    "名称",
+  )?;
+  
+  // 首页
+  chars_max_length(
+    input.home_url.clone(),
+    200,
+    "首页",
+  )?;
+  
+  // 备注
+  chars_max_length(
+    input.rem.clone(),
+    100,
+    "备注",
+  )?;
+  
+  Ok(())
 }

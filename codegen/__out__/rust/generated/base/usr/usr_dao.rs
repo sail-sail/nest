@@ -52,6 +52,7 @@ use crate::common::context::{
   get_is_creating,
 };
 use crate::common::exceptions::service_exception::ServiceException;
+use crate::common::validators::ValidateMode;
 
 use crate::common::gql::model::{
   PageInput,
@@ -71,7 +72,7 @@ use crate::base::dept::dept_model::DeptId;
 use crate::base::org::org_model::OrgId;
 
 #[allow(unused_variables)]
-async fn get_where_query(
+fn get_where_query(
   args: &mut QueryArgs,
   search: Option<&UsrSearch>,
   options: Option<&Options>,
@@ -209,6 +210,8 @@ async fn get_where_query(
   // 所属角色
   {
     if let Some(role_ids) = search.and_then(|item| item.role_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_usr_role.usr_id from base_usr_role where base_usr_role.is_deleted=? and base_usr_role.role_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if role_ids.is_empty() {
           String::from("null")
@@ -221,9 +224,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_role.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -232,7 +234,8 @@ async fn get_where_query(
       None => false,
     };
     if role_ids_is_null {
-      where_query.push_str(" and t.role_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_usr_role where base_usr_role.usr_id=t.id and base_usr_role.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -241,13 +244,17 @@ async fn get_where_query(
       None => None,
     };
     if let Some(role_ids_lbl_like) = role_ids_lbl_like && !role_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_role.lbl like ?");
+      where_query.push_str(" and t.id in (select base_usr_role.usr_id from base_usr_role inner join base_role on base_role.id=base_usr_role.role_id where base_usr_role.is_deleted=? and base_role.is_deleted=? and base_role.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&role_ids_lbl_like)).into());
     }
   }
   // 所属部门
   {
     if let Some(dept_ids) = search.and_then(|item| item.dept_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_usr_dept.usr_id from base_usr_dept where base_usr_dept.is_deleted=? and base_usr_dept.dept_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if dept_ids.is_empty() {
           String::from("null")
@@ -260,9 +267,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_dept.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -271,7 +277,8 @@ async fn get_where_query(
       None => false,
     };
     if dept_ids_is_null {
-      where_query.push_str(" and t.dept_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_usr_dept where base_usr_dept.usr_id=t.id and base_usr_dept.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -280,13 +287,17 @@ async fn get_where_query(
       None => None,
     };
     if let Some(dept_ids_lbl_like) = dept_ids_lbl_like && !dept_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_dept.lbl like ?");
+      where_query.push_str(" and t.id in (select base_usr_dept.usr_id from base_usr_dept inner join base_dept on base_dept.id=base_usr_dept.dept_id where base_usr_dept.is_deleted=? and base_dept.is_deleted=? and base_dept.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&dept_ids_lbl_like)).into());
     }
   }
   // 所属组织
   {
     if let Some(org_ids) = search.and_then(|item| item.org_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_usr_org.usr_id from base_usr_org where base_usr_org.is_deleted=? and base_usr_org.org_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if org_ids.is_empty() {
           String::from("null")
@@ -299,9 +310,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_org.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -310,7 +320,8 @@ async fn get_where_query(
       None => false,
     };
     if org_ids_is_null {
-      where_query.push_str(" and t.org_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_usr_org where base_usr_org.usr_id=t.id and base_usr_org.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -319,7 +330,9 @@ async fn get_where_query(
       None => None,
     };
     if let Some(org_ids_lbl_like) = org_ids_lbl_like && !org_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_org.lbl like ?");
+      where_query.push_str(" and t.id in (select base_usr_org.usr_id from base_usr_org inner join base_org on base_org.id=base_usr_org.org_id where base_usr_org.is_deleted=? and base_org.is_deleted=? and base_org.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&org_ids_lbl_like)).into());
     }
   }
@@ -707,7 +720,7 @@ async fn get_where_query(
 }
 
 #[allow(unused_variables)]
-async fn get_from_query(
+fn get_from_query(
   args: &mut QueryArgs,
   search: Option<&UsrSearch>,
   options: Option<&Options>,
@@ -718,24 +731,18 @@ async fn get_from_query(
     .unwrap_or(0);
   
   let from_query = r#"base_usr t
-  left join base_usr_role on base_usr_role.usr_id=t.id and base_usr_role.is_deleted=?
-  left join base_role on base_usr_role.role_id=base_role.id and base_role.is_deleted=?
   left join (select json_objectagg(base_usr_role.order_by,base_role.id) role_ids,
   json_objectagg(base_usr_role.order_by,base_role.lbl) role_ids_lbl,
   base_usr.id usr_id from base_usr_role
   inner join base_role on base_role.id=base_usr_role.role_id
   inner join base_usr on base_usr.id=base_usr_role.usr_id where base_usr_role.is_deleted=?
   group by usr_id) _role on _role.usr_id=t.id
-  left join base_usr_dept on base_usr_dept.usr_id=t.id and base_usr_dept.is_deleted=?
-  left join base_dept on base_usr_dept.dept_id=base_dept.id and base_dept.is_deleted=?
   left join (select json_objectagg(base_usr_dept.order_by,base_dept.id) dept_ids,
   json_objectagg(base_usr_dept.order_by,base_dept.lbl) dept_ids_lbl,
   base_usr.id usr_id from base_usr_dept
   inner join base_dept on base_dept.id=base_usr_dept.dept_id
   inner join base_usr on base_usr.id=base_usr_dept.usr_id where base_usr_dept.is_deleted=?
   group by usr_id) _dept on _dept.usr_id=t.id
-  left join base_usr_org on base_usr_org.usr_id=t.id and base_usr_org.is_deleted=?
-  left join base_org on base_usr_org.org_id=base_org.id and base_org.is_deleted=?
   left join (select json_objectagg(base_usr_org.order_by,base_org.id) org_ids,
   json_objectagg(base_usr_org.order_by,base_org.lbl) org_ids_lbl,
   base_usr.id usr_id from base_usr_org
@@ -743,7 +750,7 @@ async fn get_from_query(
   inner join base_usr on base_usr.id=base_usr_org.usr_id where base_usr_org.is_deleted=?
   group by usr_id) _org on _org.usr_id=t.id
   left join base_org default_org_id_lbl on default_org_id_lbl.id=t.default_org_id"#.to_owned();
-  for _ in 0..9 {
+  for _ in 0..3 {
     args.push(is_deleted.into());
   }
   Ok(from_query)
@@ -918,8 +925,8 @@ pub async fn find_all_usr(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let mut sort = sort.unwrap_or_default();
   
@@ -1284,8 +1291,8 @@ pub async fn find_count_usr(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select count(1) total from(select 1 from {from_query} where {where_query} group by t.id) t"#);
   
@@ -1359,7 +1366,7 @@ pub async fn find_count_usr(
 // MARK: get_field_comments_usr
 /// 获取用户字段注释
 #[allow(unused_mut)]
-pub async fn get_field_comments_usr(
+pub fn get_field_comments_usr(
   _options: Option<Options>,
 ) -> Result<UsrFieldComment> {
   
@@ -1904,8 +1911,8 @@ pub async fn exists_usr(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select exists(select 1 from {from_query} where {where_query} group by t.id)"#);
   
@@ -4505,8 +4512,8 @@ pub async fn find_last_order_by_usr(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select f.order_by from (select t.order_by
   from {from_query} where {where_query} group by t.id order by t.order_by desc limit 1) f"#);
@@ -4613,4 +4620,70 @@ pub async fn validate_option_usr(
   };
   
   Ok(model)
+}
+
+// MARK: validate_usr
+/// 校验用户增加和修改时的输入
+/// 注意: 必须保持同步函数(不要加 async), 函数体内不允许出现 .await
+/// 需要异步资源的提示文案(i18n 翻译/动态页面字段)请在 service 层处理
+#[allow(unused_variables, unused_imports, dead_code)]
+pub fn validate_usr(
+  input: &UsrInput,
+  mode: ValidateMode,
+) -> Result<()> {
+  
+  use crate::common::validators::required::required;
+  use crate::common::validators::chars_max_length::chars_max_length;
+  
+  // 新增时校验必填
+  if mode == ValidateMode::Create {
+  
+    // 名称
+    required(
+      input.lbl.as_ref().filter(|s| !s.is_empty()).is_none(),
+      "名称",
+    )?;
+  
+    // 用户名
+    required(
+      input.username.as_ref().filter(|s| !s.is_empty()).is_none(),
+      "用户名",
+    )?;
+  
+    // 类型
+    required(
+      input.r#type.is_none(),
+      "类型",
+    )?;
+  }
+  
+  // 头像
+  chars_max_length(
+    input.img.clone(),
+    22,
+    "头像",
+  )?;
+  
+  // 名称
+  chars_max_length(
+    input.lbl.clone(),
+    45,
+    "名称",
+  )?;
+  
+  // 用户名
+  chars_max_length(
+    input.username.clone(),
+    45,
+    "用户名",
+  )?;
+  
+  // 备注
+  chars_max_length(
+    input.rem.clone(),
+    100,
+    "备注",
+  )?;
+  
+  Ok(())
 }

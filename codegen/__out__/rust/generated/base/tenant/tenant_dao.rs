@@ -51,6 +51,7 @@ use crate::common::context::{
   get_is_creating,
 };
 use crate::common::exceptions::service_exception::ServiceException;
+use crate::common::validators::ValidateMode;
 
 use crate::common::gql::model::{
   PageInput,
@@ -72,7 +73,7 @@ use crate::base::usr::usr_model::UsrId;
 use crate::base::usr::usr_dao::find_by_id_usr;
 
 #[allow(unused_variables)]
-async fn get_where_query(
+fn get_where_query(
   args: &mut QueryArgs,
   search: Option<&TenantSearch>,
   options: Option<&Options>,
@@ -185,6 +186,8 @@ async fn get_where_query(
   // 所属域名
   {
     if let Some(domain_ids) = search.and_then(|item| item.domain_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_tenant_domain.tenant_id from base_tenant_domain where base_tenant_domain.is_deleted=? and base_tenant_domain.domain_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if domain_ids.is_empty() {
           String::from("null")
@@ -197,9 +200,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_domain.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -208,7 +210,8 @@ async fn get_where_query(
       None => false,
     };
     if domain_ids_is_null {
-      where_query.push_str(" and t.domain_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_tenant_domain where base_tenant_domain.tenant_id=t.id and base_tenant_domain.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -217,13 +220,17 @@ async fn get_where_query(
       None => None,
     };
     if let Some(domain_ids_lbl_like) = domain_ids_lbl_like && !domain_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_domain.lbl like ?");
+      where_query.push_str(" and t.id in (select base_tenant_domain.tenant_id from base_tenant_domain inner join base_domain on base_domain.id=base_tenant_domain.domain_id where base_tenant_domain.is_deleted=? and base_domain.is_deleted=? and base_domain.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&domain_ids_lbl_like)).into());
     }
   }
   // 菜单权限
   {
     if let Some(menu_ids) = search.and_then(|item| item.menu_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_tenant_menu.tenant_id from base_tenant_menu where base_tenant_menu.is_deleted=? and base_tenant_menu.menu_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if menu_ids.is_empty() {
           String::from("null")
@@ -236,9 +243,8 @@ async fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_menu.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -247,7 +253,8 @@ async fn get_where_query(
       None => false,
     };
     if menu_ids_is_null {
-      where_query.push_str(" and t.menu_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_tenant_menu where base_tenant_menu.tenant_id=t.id and base_tenant_menu.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -256,7 +263,9 @@ async fn get_where_query(
       None => None,
     };
     if let Some(menu_ids_lbl_like) = menu_ids_lbl_like && !menu_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_menu.lbl like ?");
+      where_query.push_str(" and t.id in (select base_tenant_menu.tenant_id from base_tenant_menu inner join base_menu on base_menu.id=base_tenant_menu.menu_id where base_tenant_menu.is_deleted=? and base_menu.is_deleted=? and base_menu.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&menu_ids_lbl_like)).into());
     }
   }
@@ -612,7 +621,7 @@ async fn get_where_query(
 }
 
 #[allow(unused_variables)]
-async fn get_from_query(
+fn get_from_query(
   args: &mut QueryArgs,
   search: Option<&TenantSearch>,
   options: Option<&Options>,
@@ -623,23 +632,19 @@ async fn get_from_query(
     .unwrap_or(0);
   
   let from_query = r#"base_tenant t
-  left join base_tenant_domain on base_tenant_domain.tenant_id=t.id and base_tenant_domain.is_deleted=?
-  left join base_domain on base_tenant_domain.domain_id=base_domain.id and base_domain.is_deleted=?
   left join (select json_objectagg(base_tenant_domain.order_by,base_domain.id) domain_ids,
   json_objectagg(base_tenant_domain.order_by,base_domain.lbl) domain_ids_lbl,
   base_tenant.id tenant_id from base_tenant_domain
   inner join base_domain on base_domain.id=base_tenant_domain.domain_id
   inner join base_tenant on base_tenant.id=base_tenant_domain.tenant_id where base_tenant_domain.is_deleted=?
   group by tenant_id) _domain on _domain.tenant_id=t.id
-  left join base_tenant_menu on base_tenant_menu.tenant_id=t.id and base_tenant_menu.is_deleted=?
-  left join base_menu on base_tenant_menu.menu_id=base_menu.id and base_menu.is_deleted=?
   left join (select json_objectagg(base_tenant_menu.order_by,base_menu.id) menu_ids,
   json_objectagg(base_tenant_menu.order_by,base_menu.lbl) menu_ids_lbl,
   base_tenant.id tenant_id from base_tenant_menu
   inner join base_menu on base_menu.id=base_tenant_menu.menu_id
   inner join base_tenant on base_tenant.id=base_tenant_menu.tenant_id where base_tenant_menu.is_deleted=?
   group by tenant_id) _menu on _menu.tenant_id=t.id"#.to_owned();
-  for _ in 0..6 {
+  for _ in 0..2 {
     args.push(is_deleted.into());
   }
   Ok(from_query)
@@ -774,8 +779,8 @@ pub async fn find_all_tenant(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let mut sort = sort.unwrap_or_default();
   
@@ -1048,8 +1053,8 @@ pub async fn find_count_tenant(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select count(1) total from(select 1 from {from_query} where {where_query} group by t.id) t"#);
   
@@ -1123,7 +1128,7 @@ pub async fn find_count_tenant(
 // MARK: get_field_comments_tenant
 /// 获取租户字段注释
 #[allow(unused_mut)]
-pub async fn get_field_comments_tenant(
+pub fn get_field_comments_tenant(
   _options: Option<Options>,
 ) -> Result<TenantFieldComment> {
   
@@ -1621,8 +1626,8 @@ pub async fn exists_tenant(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select exists(select 1 from {from_query} where {where_query} group by t.id)"#);
   
@@ -3976,8 +3981,8 @@ pub async fn find_last_order_by_tenant(
   
   let mut args = QueryArgs::new();
   
-  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref()).await?;
-  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref()).await?;
+  let from_query = get_from_query(&mut args, search.as_ref(), options.as_ref())?;
+  let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())?;
   
   let sql = format!(r#"select f.order_by from (select t.order_by
   from {from_query} where {where_query} group by t.id order by t.order_by desc limit 1) f"#);
@@ -4084,4 +4089,77 @@ pub async fn validate_option_tenant(
   };
   
   Ok(model)
+}
+
+// MARK: validate_tenant
+/// 校验租户增加和修改时的输入
+/// 注意: 必须保持同步函数(不要加 async), 函数体内不允许出现 .await
+/// 需要异步资源的提示文案(i18n 翻译/动态页面字段)请在 service 层处理
+#[allow(unused_variables, unused_imports, dead_code)]
+pub fn validate_tenant(
+  input: &TenantInput,
+  mode: ValidateMode,
+) -> Result<()> {
+  
+  use crate::common::validators::required::required;
+  use crate::common::validators::chars_max_length::chars_max_length;
+  
+  // 新增时校验必填
+  if mode == ValidateMode::Create {
+  
+    // 名称
+    required(
+      input.lbl.as_ref().filter(|s| !s.is_empty()).is_none(),
+      "名称",
+    )?;
+  
+    // 所属域名
+    required(
+      input.domain_ids.as_ref().filter(|v| !v.is_empty()).is_none() && input.domain_ids_lbl.as_ref().filter(|v| !v.is_empty()).is_none(),
+      "所属域名",
+    )?;
+  
+    // 语言
+    required(
+      input.lang_id.filter(|v| !v.is_empty()).is_none(),
+      "语言",
+    )?;
+  }
+  
+  // 编码
+  chars_max_length(
+    input.code.clone(),
+    20,
+    "编码",
+  )?;
+  
+  // 名称
+  chars_max_length(
+    input.lbl.clone(),
+    45,
+    "名称",
+  )?;
+  
+  // 标题
+  chars_max_length(
+    input.title.clone(),
+    45,
+    "标题",
+  )?;
+  
+  // 简介
+  chars_max_length(
+    input.info.clone(),
+    100,
+    "简介",
+  )?;
+  
+  // 备注
+  chars_max_length(
+    input.rem.clone(),
+    100,
+    "备注",
+  )?;
+  
+  Ok(())
 }

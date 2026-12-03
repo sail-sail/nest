@@ -70,7 +70,7 @@
   "less.validate": false,
   "scss.validate": false,
   "unocss.root": "",
-  "typescript.inlayHints.parameterTypes.enabled": false,
+  "js/ts.inlayHints.parameterTypes.enabled": false,
   "npm.registry": "https://registry.npmmirror.com",
   "npm.updateStrategy": "LATEST",
   "terminal.integrated.confirmOnKill": "never",
@@ -83,8 +83,8 @@
   "volar.diagnostics.delay": 10,
   "editor.quickSuggestionsDelay": 0,
   "references.preferredLocation": "peek",
-  "typescript.suggest.autoImports": false,
-  "typescript.updateImportsOnFileMove.enabled": "never",
+  "js/ts.suggest.autoImports": false,
+  "js/ts.updateImportsOnFileMove.enabled": "never",
   "unocss.colorPreview": false,
   "files.eol": "\n"
 }
