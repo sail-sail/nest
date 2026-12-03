@@ -67,6 +67,7 @@
     "vue-countup-v3": "1.4.2",
     "vue-demi": "0.14.10",
     "vue-router": "5.6.0",
+    "vue3-country-intl": "2.0.11",
     "xlsx": "npm:@e965/xlsx@0.20.3",
     "xlsx-handlebars": "0.2.2",
     "zod": "4.6.7"
