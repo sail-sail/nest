@@ -210,6 +210,8 @@ fn get_where_query(
   // 所属角色
   {
     if let Some(role_ids) = search.and_then(|item| item.role_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_usr_role.usr_id from base_usr_role where base_usr_role.is_deleted=? and base_usr_role.role_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if role_ids.is_empty() {
           String::from("null")
@@ -222,9 +224,8 @@ fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_role.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -233,7 +234,8 @@ fn get_where_query(
       None => false,
     };
     if role_ids_is_null {
-      where_query.push_str(" and t.role_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_usr_role where base_usr_role.usr_id=t.id and base_usr_role.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -242,7 +244,9 @@ fn get_where_query(
       None => None,
     };
     if let Some(role_ids_lbl_like) = role_ids_lbl_like && !role_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_role.lbl like ?");
+      where_query.push_str(" and t.id in (select base_usr_role.usr_id from base_usr_role inner join base_role on base_role.id=base_usr_role.role_id where base_usr_role.is_deleted=? and base_role.is_deleted=? and base_role.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&role_ids_lbl_like)).into());
     }
   }
@@ -273,6 +277,8 @@ fn get_where_query(
   // 所属部门
   {
     if let Some(dept_ids) = search.and_then(|item| item.dept_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_usr_dept.usr_id from base_usr_dept where base_usr_dept.is_deleted=? and base_usr_dept.dept_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if dept_ids.is_empty() {
           String::from("null")
@@ -285,9 +291,8 @@ fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_dept.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -296,7 +301,8 @@ fn get_where_query(
       None => false,
     };
     if dept_ids_is_null {
-      where_query.push_str(" and t.dept_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_usr_dept where base_usr_dept.usr_id=t.id and base_usr_dept.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -305,13 +311,17 @@ fn get_where_query(
       None => None,
     };
     if let Some(dept_ids_lbl_like) = dept_ids_lbl_like && !dept_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_dept.lbl like ?");
+      where_query.push_str(" and t.id in (select base_usr_dept.usr_id from base_usr_dept inner join base_dept on base_dept.id=base_usr_dept.dept_id where base_usr_dept.is_deleted=? and base_dept.is_deleted=? and base_dept.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&dept_ids_lbl_like)).into());
     }
   }
   // 所属组织
   {
     if let Some(org_ids) = search.and_then(|item| item.org_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_usr_org.usr_id from base_usr_org where base_usr_org.is_deleted=? and base_usr_org.org_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if org_ids.is_empty() {
           String::from("null")
@@ -324,9 +334,8 @@ fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_org.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -335,7 +344,8 @@ fn get_where_query(
       None => false,
     };
     if org_ids_is_null {
-      where_query.push_str(" and t.org_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_usr_org where base_usr_org.usr_id=t.id and base_usr_org.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -344,7 +354,9 @@ fn get_where_query(
       None => None,
     };
     if let Some(org_ids_lbl_like) = org_ids_lbl_like && !org_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_org.lbl like ?");
+      where_query.push_str(" and t.id in (select base_usr_org.usr_id from base_usr_org inner join base_org on base_org.id=base_usr_org.org_id where base_usr_org.is_deleted=? and base_org.is_deleted=? and base_org.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&org_ids_lbl_like)).into());
     }
   }
@@ -767,24 +779,18 @@ fn get_from_query(
     .unwrap_or(0);
   
   let from_query = r#"base_usr t
-  left join base_usr_role on base_usr_role.usr_id=t.id and base_usr_role.is_deleted=?
-  left join base_role on base_usr_role.role_id=base_role.id and base_role.is_deleted=?
   left join (select json_objectagg(base_usr_role.order_by,base_role.id) role_ids,
   json_objectagg(base_usr_role.order_by,base_role.lbl) role_ids_lbl,
   base_usr.id usr_id from base_usr_role
   inner join base_role on base_role.id=base_usr_role.role_id
   inner join base_usr on base_usr.id=base_usr_role.usr_id where base_usr_role.is_deleted=?
   group by usr_id) _role on _role.usr_id=t.id
-  left join base_usr_dept on base_usr_dept.usr_id=t.id and base_usr_dept.is_deleted=?
-  left join base_dept on base_usr_dept.dept_id=base_dept.id and base_dept.is_deleted=?
   left join (select json_objectagg(base_usr_dept.order_by,base_dept.id) dept_ids,
   json_objectagg(base_usr_dept.order_by,base_dept.lbl) dept_ids_lbl,
   base_usr.id usr_id from base_usr_dept
   inner join base_dept on base_dept.id=base_usr_dept.dept_id
   inner join base_usr on base_usr.id=base_usr_dept.usr_id where base_usr_dept.is_deleted=?
   group by usr_id) _dept on _dept.usr_id=t.id
-  left join base_usr_org on base_usr_org.usr_id=t.id and base_usr_org.is_deleted=?
-  left join base_org on base_usr_org.org_id=base_org.id and base_org.is_deleted=?
   left join (select json_objectagg(base_usr_org.order_by,base_org.id) org_ids,
   json_objectagg(base_usr_org.order_by,base_org.lbl) org_ids_lbl,
   base_usr.id usr_id from base_usr_org
@@ -792,7 +798,7 @@ fn get_from_query(
   inner join base_usr on base_usr.id=base_usr_org.usr_id where base_usr_org.is_deleted=?
   group by usr_id) _org on _org.usr_id=t.id
   left join base_org default_org_id_lbl on default_org_id_lbl.id=t.default_org_id"#.to_owned();
-  for _ in 0..9 {
+  for _ in 0..3 {
     args.push(is_deleted.into());
   }
   Ok(from_query)

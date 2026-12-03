@@ -36,18 +36,18 @@ if (typeof list_tree === "string") {
   list_treeForeignTable = optTables[list_treeForeignKey.mod + "_" + list_treeForeignKey.table];
 }
 #><template>
-<div
-  un-flex="~ [1_0_0]"
-  un-overflow-hidden
+<el-splitter
   un-w="full"
   un-h="full"
   un-p="l-1.5 r-1.5 t-1.5"
   un-box-border
+  @resize-end="onTreeResizeEnd"
 >
-  <div
+  <el-splitter-panel
     un-flex="~ col"
     un-overflow-hidden
-    un-w="60"
+    :min="TREE_MIN_WIDTH"
+    :size="treeWidth"
   >
     <div
       un-p="y-1 x-0.5"
@@ -94,8 +94,8 @@ if (typeof list_tree === "string") {
         @node-click="onNode"
       ></el-tree>
     </div>
-  </div>
-  <div
+  </el-splitter-panel>
+  <el-splitter-panel
     un-flex="~ [1_0_0] col"
     un-overflow-hidden
   >
@@ -125,8 +125,8 @@ if (typeof list_tree === "string") {
         @before-search-reset="beforeSearchReset"
       ></List>
     </slot>
-  </div>
-</div>
+  </el-splitter-panel>
+</el-splitter>
 </template>
 
 <script lang="ts" setup>
@@ -189,6 +189,21 @@ const {
 } = useI18n(pagePath);<#
 }
 #>
+
+/** 左侧树最小宽度(px) */
+const TREE_MIN_WIDTH = 120;
+
+/** 左侧树宽度(px)，拖拽后按页面持久化 */
+const treeWidth = useStorage<number>(`store.treeList.width.${ pagePath }`, 240);
+
+/** 拖拽结束：记录树的宽度 */
+function onTreeResizeEnd(_index: number, sizes: number[]) {
+  const width = sizes[0];
+  if (!Number.isFinite(width)) {
+    return;
+  }
+  treeWidth.value = Math.max(TREE_MIN_WIDTH, Math.round(width));
+}
 
 let inited = $ref(false);
 
