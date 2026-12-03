@@ -58,6 +58,7 @@ use crate::common::dict_detail::dict_detail_dao::get_dict;
 use super::dictbiz_model::*;
 
 // 业务字典明细
+#[allow(unused_imports)]
 use crate::base::dictbiz_detail::dictbiz_detail_dao::{
   find_all_dictbiz_detail,
   create_dictbiz_detail,

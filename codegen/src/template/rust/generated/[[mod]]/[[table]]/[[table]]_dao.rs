@@ -467,6 +467,7 @@ for (const inlineForeignTab of inlineForeignTabs) {
 #>
 
 // <#=inlineForeignTab.label#>
+#[allow(unused_imports)]
 use crate::<#=mod#>::<#=table#>::<#=table#>_dao::{<#
   if (!hasFindAllTableUps) {
   #>
