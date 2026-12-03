@@ -214,6 +214,8 @@ fn get_where_query(
   // 部门负责人
   {
     if let Some(usr_ids) = search.and_then(|item| item.usr_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_dept_usr.dept_id from base_dept_usr where base_dept_usr.is_deleted=? and base_dept_usr.usr_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if usr_ids.is_empty() {
           String::from("null")
@@ -226,9 +228,8 @@ fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_usr.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -237,7 +238,8 @@ fn get_where_query(
       None => false,
     };
     if usr_ids_is_null {
-      where_query.push_str(" and t.usr_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_dept_usr where base_dept_usr.dept_id=t.id and base_dept_usr.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -246,7 +248,9 @@ fn get_where_query(
       None => None,
     };
     if let Some(usr_ids_lbl_like) = usr_ids_lbl_like && !usr_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_usr.lbl like ?");
+      where_query.push_str(" and t.id in (select base_dept_usr.dept_id from base_dept_usr inner join base_usr on base_usr.id=base_dept_usr.usr_id where base_dept_usr.is_deleted=? and base_usr.is_deleted=? and base_usr.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&usr_ids_lbl_like)).into());
     }
   }
@@ -576,15 +580,13 @@ fn get_from_query(
   
   let from_query = r#"base_dept t
   left join base_dept parent_id_lbl on parent_id_lbl.id=t.parent_id
-  left join base_dept_usr on base_dept_usr.dept_id=t.id and base_dept_usr.is_deleted=?
-  left join base_usr on base_dept_usr.usr_id=base_usr.id and base_usr.is_deleted=?
   left join (select json_objectagg(base_dept_usr.order_by,base_usr.id) usr_ids,
   json_objectagg(base_dept_usr.order_by,base_usr.lbl) usr_ids_lbl,
   base_dept.id dept_id from base_dept_usr
   inner join base_usr on base_usr.id=base_dept_usr.usr_id
   inner join base_dept on base_dept.id=base_dept_usr.dept_id where base_dept_usr.is_deleted=?
   group by dept_id) _usr on _usr.dept_id=t.id"#.to_owned();
-  for _ in 0..3 {
+  for _ in 0..1 {
     args.push(is_deleted.into());
   }
   Ok(from_query)

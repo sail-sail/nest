@@ -32,7 +32,7 @@ use crate::base::usr::usr_model::{
 };
 
 // 角色
-use crate::base::role::role_dao::find_by_ids_role;
+use crate::base::role::role_dao::find_codes_by_ids_role;
 
 // 租户
 use crate::base::tenant::tenant_dao::{
@@ -253,11 +253,7 @@ pub async fn login(
   let usr_org_ids = usr_model.org_ids.clone();
   let usr_org_ids_lbl = usr_model.org_ids_lbl.clone();
 
-  let role_models = find_by_ids_role(role_ids, None).await?;
-  let role_codes = role_models
-    .into_iter()
-    .map(|item| item.code)
-    .collect::<Vec<_>>();
+  let role_codes = find_codes_by_ids_role(role_ids, None).await?;
 
   let org_id_models: Vec<GetLoginInfoorgIdModel> = usr_org_ids
     .into_iter()
@@ -430,15 +426,10 @@ pub async fn get_login_info() -> Result<GetLoginInfo> {
   let org_ids_lbl = usr_model.org_ids_lbl;
   
   // 角色
-  let role_models = find_by_ids_role(
+  let role_codes = find_codes_by_ids_role(
     role_ids,
     options,
   ).await?;
-  
-  let role_codes = role_models
-    .into_iter()
-    .map(|item| item.code)
-    .collect::<Vec<_>>();
   
   let org_id = get_auth_org_id();
   

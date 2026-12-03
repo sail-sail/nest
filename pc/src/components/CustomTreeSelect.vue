@@ -29,7 +29,6 @@
   @clear="onClear"
   @update:model-value="modelValueUpdate"
   @change="onChange"
-  @check-change="onCheck"
   @node-click="onNodeClick"
   @keydown.ctrl.c.stop="copyModelLabel"
   @keyup.ctrl.delete.stop="onClear"
@@ -524,11 +523,6 @@ function onNodeClick(data: any, node: TreeNode) {
   const models = getModelsByValue();
   emit("change", models);
   emit("update:modelLabel", modelLabels[0]);
-}
-
-function onCheck() {
-  const models = getModelsByValue();
-  emit("change", models);
 }
 
 async function onRefresh() {
