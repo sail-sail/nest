@@ -186,6 +186,8 @@ fn get_where_query(
   // 所属域名
   {
     if let Some(domain_ids) = search.and_then(|item| item.domain_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_tenant_domain.tenant_id from base_tenant_domain where base_tenant_domain.is_deleted=? and base_tenant_domain.domain_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if domain_ids.is_empty() {
           String::from("null")
@@ -198,9 +200,8 @@ fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_domain.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -209,7 +210,8 @@ fn get_where_query(
       None => false,
     };
     if domain_ids_is_null {
-      where_query.push_str(" and t.domain_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_tenant_domain where base_tenant_domain.tenant_id=t.id and base_tenant_domain.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -218,13 +220,17 @@ fn get_where_query(
       None => None,
     };
     if let Some(domain_ids_lbl_like) = domain_ids_lbl_like && !domain_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_domain.lbl like ?");
+      where_query.push_str(" and t.id in (select base_tenant_domain.tenant_id from base_tenant_domain inner join base_domain on base_domain.id=base_tenant_domain.domain_id where base_tenant_domain.is_deleted=? and base_domain.is_deleted=? and base_domain.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&domain_ids_lbl_like)).into());
     }
   }
   // 菜单权限
   {
     if let Some(menu_ids) = search.and_then(|item| item.menu_ids.as_deref()) {
+      where_query.push_str(" and t.id in (select base_tenant_menu.tenant_id from base_tenant_menu where base_tenant_menu.is_deleted=? and base_tenant_menu.menu_id in (");
+      args.push(is_deleted.into());
       let arg = {
         if menu_ids.is_empty() {
           String::from("null")
@@ -237,9 +243,8 @@ fn get_where_query(
           items.join(",")
         }
       };
-      where_query.push_str(" and base_menu.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -248,7 +253,8 @@ fn get_where_query(
       None => false,
     };
     if menu_ids_is_null {
-      where_query.push_str(" and t.menu_ids is null");
+      where_query.push_str(" and not exists (select 1 from base_tenant_menu where base_tenant_menu.tenant_id=t.id and base_tenant_menu.is_deleted=?)");
+      args.push(is_deleted.into());
     }
   }
   {
@@ -257,7 +263,9 @@ fn get_where_query(
       None => None,
     };
     if let Some(menu_ids_lbl_like) = menu_ids_lbl_like && !menu_ids_lbl_like.is_empty() {
-      where_query.push_str(" and base_menu.lbl like ?");
+      where_query.push_str(" and t.id in (select base_tenant_menu.tenant_id from base_tenant_menu inner join base_menu on base_menu.id=base_tenant_menu.menu_id where base_tenant_menu.is_deleted=? and base_menu.is_deleted=? and base_menu.lbl like ?)");
+      args.push(is_deleted.into());
+      args.push(is_deleted.into());
       args.push(format!("%{}%", sql_like(&menu_ids_lbl_like)).into());
     }
   }
@@ -624,23 +632,19 @@ fn get_from_query(
     .unwrap_or(0);
   
   let from_query = r#"base_tenant t
-  left join base_tenant_domain on base_tenant_domain.tenant_id=t.id and base_tenant_domain.is_deleted=?
-  left join base_domain on base_tenant_domain.domain_id=base_domain.id and base_domain.is_deleted=?
   left join (select json_objectagg(base_tenant_domain.order_by,base_domain.id) domain_ids,
   json_objectagg(base_tenant_domain.order_by,base_domain.lbl) domain_ids_lbl,
   base_tenant.id tenant_id from base_tenant_domain
   inner join base_domain on base_domain.id=base_tenant_domain.domain_id
   inner join base_tenant on base_tenant.id=base_tenant_domain.tenant_id where base_tenant_domain.is_deleted=?
   group by tenant_id) _domain on _domain.tenant_id=t.id
-  left join base_tenant_menu on base_tenant_menu.tenant_id=t.id and base_tenant_menu.is_deleted=?
-  left join base_menu on base_tenant_menu.menu_id=base_menu.id and base_menu.is_deleted=?
   left join (select json_objectagg(base_tenant_menu.order_by,base_menu.id) menu_ids,
   json_objectagg(base_tenant_menu.order_by,base_menu.lbl) menu_ids_lbl,
   base_tenant.id tenant_id from base_tenant_menu
   inner join base_menu on base_menu.id=base_tenant_menu.menu_id
   inner join base_tenant on base_tenant.id=base_tenant_menu.tenant_id where base_tenant_menu.is_deleted=?
   group by tenant_id) _menu on _menu.tenant_id=t.id"#.to_owned();
-  for _ in 0..6 {
+  for _ in 0..2 {
     args.push(is_deleted.into());
   }
   Ok(from_query)

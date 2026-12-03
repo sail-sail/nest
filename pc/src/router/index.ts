@@ -12,8 +12,6 @@ import {
 
 import Layout1 from "@/layout/layout1/index.vue";
 
-import scrmRoutes from "./scrm.ts";
-
 import { handleMessageReadFromQuery } from "@/utils/message_read";
 
 const routes: Array<RouteRecordRaw> = [
