@@ -1290,10 +1290,26 @@ const whereQueryIsAsync = !!opts?.isUseDynPageFields
     }
   #><#
     } else if (foreignKey && foreignKey.type === "many2many") {
+      const many2many = column.many2many;
+      const m2mTable = many2many.mod + "_" + many2many.table;
+      const m2mColumn1 = many2many.column1;
+      const m2mColumn2 = many2many.column2;
+      const m2mForeignTable = foreignKey.mod + "_" + foreignKey.table;
+      const m2mForeignSchema = optTables[foreignKey.mod + "_" + foreignKey.table];
+      const m2mForeignHasIsDeleted = m2mForeignSchema.columns.some((column) => column.COLUMN_NAME === "is_deleted");
+      const m2mIsDeletedCond = hasIsDeleted ? m2mTable + ".is_deleted=? and " : "";
+      const m2mForeignIsDeletedCond = (hasIsDeleted && m2mForeignHasIsDeleted) ? m2mForeignTable + ".is_deleted=? and " : "";
+      const m2mExistsIsDeletedCond = hasIsDeleted ? " and " + m2mTable + ".is_deleted=?" : "";
   #>
   // <#=column_comment#>
   {
     if let Some(<#=column_name_rust#>) = search.and_then(|item| item.<#=column_name_rust#>.as_deref()) {
+      where_query.push_str(" and t.id in (select <#=m2mTable#>.<#=m2mColumn1#> from <#=m2mTable#> where <#=m2mIsDeletedCond#><#=m2mTable#>.<#=m2mColumn2#> in (");<#
+      if (hasIsDeleted) {
+      #>
+      args.push(is_deleted.into());<#
+      }
+      #>
       let arg = {
         if <#=column_name_rust#>.is_empty() {
           String::from("null")
@@ -1306,9 +1322,8 @@ const whereQueryIsAsync = !!opts?.isUseDynPageFields
           items.join(",")
         }
       };
-      where_query.push_str(" and <#=foreignKey.mod#>_<#=foreignKey.table#>.id in (");
       where_query.push_str(&arg);
-      where_query.push(')');
+      where_query.push_str("))");
     }
   }
   {
@@ -1317,7 +1332,12 @@ const whereQueryIsAsync = !!opts?.isUseDynPageFields
       None => false,
     };
     if <#=column_name#>_is_null {
-      where_query.push_str(" and t.<#=column_name#> is null");
+      where_query.push_str(" and not exists (select 1 from <#=m2mTable#> where <#=m2mTable#>.<#=m2mColumn1#>=t.id<#=m2mExistsIsDeletedCond#>)");<#
+      if (hasIsDeleted) {
+      #>
+      args.push(is_deleted.into());<#
+      }
+      #>
     }
   }<#
     if (foreignKey.is_where_query_not_null) {
@@ -1328,7 +1348,12 @@ const whereQueryIsAsync = !!opts?.isUseDynPageFields
       None => false,
     };
     if <#=column_name#>_is_not_null {
-      where_query.push_str(" and t.<#=column_name#> is not null");
+      where_query.push_str(" and exists (select 1 from <#=m2mTable#> where <#=m2mTable#>.<#=m2mColumn1#>=t.id<#=m2mExistsIsDeletedCond#>)");<#
+      if (hasIsDeleted) {
+      #>
+      args.push(is_deleted.into());<#
+      }
+      #>
     }
   }<#
     }
@@ -1341,7 +1366,16 @@ const whereQueryIsAsync = !!opts?.isUseDynPageFields
       None => None,
     };
     if let Some(<#=column_name#>_<#=foreignKey.lbl#>_like) = <#=column_name#>_<#=foreignKey.lbl#>_like && !<#=column_name#>_<#=foreignKey.lbl#>_like.is_empty() {
-      where_query.push_str(" and <#=foreignKey.mod#>_<#=foreignKey.table#>.<#=foreignKey.lbl#> like ?");
+      where_query.push_str(" and t.id in (select <#=m2mTable#>.<#=m2mColumn1#> from <#=m2mTable#> inner join <#=m2mForeignTable#> on <#=m2mForeignTable#>.<#=foreignKey.column#>=<#=m2mTable#>.<#=m2mColumn2#> where <#=m2mIsDeletedCond#><#=m2mForeignIsDeletedCond#><#=m2mForeignTable#>.<#=foreignKey.lbl#> like ?)");<#
+      if (hasIsDeleted) {
+      #>
+      args.push(is_deleted.into());<#
+      }
+      if (hasIsDeleted && m2mForeignHasIsDeleted) {
+      #>
+      args.push(is_deleted.into());<#
+      }
+      #>
       args.push(format!("%{}%", sql_like(&<#=column_name#>_<#=foreignKey.lbl#>_like)).into());
     }
   }<#
@@ -1724,22 +1758,9 @@ const fromQueryIsAsync = (hasDataPermit() && hasCreateUsrId)
       cascade_fields = cascade_fields.filter((item) => item !== foreignKey.lbl);
     }
     const foreignSchema = optTables[foreignKey.mod + "_" + foreignTable];
-    const foreignHasIsDeleted = foreignSchema.columns.some((column) => column.COLUMN_NAME === "is_deleted");
   #><#
     if (foreignKey.type === "many2many") {
   #>
-  left join <#=many2many.mod#>_<#=many2many.table#> on <#=many2many.mod#>_<#=many2many.table#>.<#=many2many.column1#>=t.id<#
-    if (hasIsDeleted) {
-      fromQueryIsDeletedNum++;
-    #> and <#=many2many.mod#>_<#=many2many.table#>.is_deleted=?<#
-    }
-    #>
-  left join <#=foreignKey.mod#>_<#=foreignTable#> on <#=many2many.mod#>_<#=many2many.table#>.<#=many2many.column2#>=<#=foreignKey.mod#>_<#=foreignTable#>.<#=foreignKey.column#><#
-    if (foreignHasIsDeleted) {
-      fromQueryIsDeletedNum++;
-    #> and <#=foreignKey.mod#>_<#=foreignTable#>.is_deleted=?<#
-    }
-    #>
   left join (select json_objectagg(<#=many2many.mod#>_<#=many2many.table#>.order_by,<#=foreignKey.mod#>_<#=foreignTable#>.id) <#=column_name#>,<#
     if ((foreignKey.lbl && !modelLabel) || foreignKey.isForceJoinQuery) {
   #>
