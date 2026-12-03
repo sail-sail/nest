@@ -32,7 +32,7 @@ use crate::wxwork::wxw_app_token::wxw_app_token_model::{
   GetuserinfoModel,
 };
 
-use generated::base::role::role_dao::find_by_ids_role;
+use generated::base::role::role_dao::find_codes_by_ids_role;
 use generated::base::usr::usr_dao::{
   find_one_usr,
   find_by_id_usr,
@@ -392,11 +392,7 @@ pub async fn wxw_login_by_code(
   let usr_org_ids = usr_model.org_ids.clone();
   let usr_org_ids_lbl = usr_model.org_ids_lbl.clone();
 
-  let role_models = find_by_ids_role(role_ids, options).await?;
-  let role_codes = role_models
-    .into_iter()
-    .map(|item| item.code)
-    .collect::<Vec<_>>();
+  let role_codes = find_codes_by_ids_role(role_ids, options).await?;
 
   let org_id_models: Vec<GetLoginInfoorgIdModel> = usr_org_ids
     .into_iter()
