@@ -7972,13 +7972,15 @@ pub async fn update_by_id_<#=table#>(
         ).await?;
       }
       let mut <#=inline_column_name#>_input = <#=inline_column_name#>_input;
+      <#=inline_column_name#>_input.id = None;
       <#=inline_column_name#>_input.<#=inlineForeignTab.column#> = Some(id);<#
       if (inline_column_modelLabel && opts?.lbl_field) {
       #>
       <#=inline_column_name#>_input.<#=inline_column_modelLabel#> = <#=inline_column_modelLabel#>.clone();<#
       }
       #>
-      create_<#=table#>(
+      update_by_id_<#=table#>(
+        id2,
         <#=inline_column_name#>_input,
         options,
       ).await?;<#
