@@ -20,6 +20,7 @@ use crate::base::tenant::tenant_model::TenantId;
 
 use super::comp_cnf_model::*;
 use super::comp_cnf_dao;
+use crate::common::validators::ValidateMode;
 
 #[allow(unused_variables)]
 async fn set_search_query(
@@ -219,6 +220,13 @@ pub async fn creates_comp_cnf(
   options: Option<Options>,
 ) -> Result<Vec<CompCnfId>> {
   
+  for comp_cnf_input in comp_cnf_inputs.iter() {
+    comp_cnf_dao::validate_comp_cnf(
+      comp_cnf_input,
+      ValidateMode::Create,
+    )?;
+  }
+  
   let comp_cnf_ids = comp_cnf_dao::creates_comp_cnf(
     comp_cnf_inputs,
     options,
@@ -251,6 +259,11 @@ pub async fn update_by_id_comp_cnf(
   mut comp_cnf_input: CompCnfInput,
   options: Option<Options>,
 ) -> Result<CompCnfId> {
+  
+  comp_cnf_dao::validate_comp_cnf(
+    &comp_cnf_input,
+    ValidateMode::Update,
+  )?;
   
   let comp_cnf_id = comp_cnf_dao::update_by_id_comp_cnf(
     comp_cnf_id,
@@ -294,7 +307,7 @@ pub async fn get_field_comments_comp_cnf(
   
   let comments = comp_cnf_dao::get_field_comments_comp_cnf(
     options,
-  ).await?;
+  )?;
   
   Ok(comments)
 }

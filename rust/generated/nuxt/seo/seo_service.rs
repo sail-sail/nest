@@ -20,6 +20,7 @@ use crate::base::tenant::tenant_model::TenantId;
 
 use super::seo_model::*;
 use super::seo_dao;
+use crate::common::validators::ValidateMode;
 
 #[allow(unused_variables)]
 async fn set_search_query(
@@ -219,6 +220,13 @@ pub async fn creates_seo(
   options: Option<Options>,
 ) -> Result<Vec<SeoId>> {
   
+  for seo_input in seo_inputs.iter() {
+    seo_dao::validate_seo(
+      seo_input,
+      ValidateMode::Create,
+    )?;
+  }
+  
   let seo_ids = seo_dao::creates_seo(
     seo_inputs,
     options,
@@ -251,6 +259,11 @@ pub async fn update_by_id_seo(
   mut seo_input: SeoInput,
   options: Option<Options>,
 ) -> Result<SeoId> {
+  
+  seo_dao::validate_seo(
+    &seo_input,
+    ValidateMode::Update,
+  )?;
   
   let seo_id = seo_dao::update_by_id_seo(
     seo_id,
@@ -294,7 +307,7 @@ pub async fn get_field_comments_seo(
   
   let comments = seo_dao::get_field_comments_seo(
     options,
-  ).await?;
+  )?;
   
   Ok(comments)
 }
