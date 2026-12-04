@@ -1662,6 +1662,94 @@ pub async fn find_by_ids_role(
   Ok(role_models)
 }
 
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+pub struct RoleIdCodeModel {
+  
+  pub id: String,
+  
+  pub code: String,
+  
+}
+
+// MARK: find_codes_by_ids_role
+/// 根据 ids 查找角色编码
+/// 只查 code 字段, 不 join 菜单/按钮/数据/字段权限
+/// find_by_ids_role 会走 find_all_role 的聚合 SQL, 多张一对多表 join 后按角色 group by 会放大成笛卡尔积, 登录等只需要编码的场景应改用本函数
+pub async fn find_codes_by_ids_role(
+  ids: Vec<RoleId>,
+  options: Option<Options>,
+) -> Result<Vec<String>> {
+  
+  let table = get_table_name_role();
+  let method = "find_codes_by_ids_role";
+  
+  let is_debug = get_is_debug(options.as_ref());
+  
+  if is_debug {
+    let mut msg = format!("{table}.{method}:");
+    msg += &format!(" ids: {ids:?}");
+    if let Some(options) = &options {
+      msg += &format!(" options: {options:?}");
+    }
+    info!(
+      "{req_id} {msg}",
+      req_id = get_req_id(),
+    );
+  }
+  
+  if ids.is_empty() {
+    return Ok(vec![]);
+  }
+  
+  let len = ids.len();
+  
+  if len > FIND_ALL_IDS_LIMIT {
+    return Err(eyre!(
+      ServiceException {
+        message: "ids.length > FIND_ALL_IDS_LIMIT".into(),
+        trace: true,
+        ..Default::default()
+      },
+    ));
+  }
+  
+  let options = Options::from(options)
+    .set_is_debug(Some(false));
+  let options = Some(options);
+  
+  let mut args = QueryArgs::new();
+  
+  args.push(0.into());
+  
+  let placeholders = ids
+    .iter()
+    .map(|id| {
+      args.push((*id).into());
+      "?"
+    })
+    .collect::<Vec<_>>()
+    .join(",");
+  
+  let sql = format!("select t.id,t.code from {table} t where t.is_deleted=? and t.id in({placeholders})");
+  
+  let res: Vec<RoleIdCodeModel> = query(
+    sql,
+    args.into(),
+    options,
+  ).await?;
+  
+  let role_codes = ids
+    .into_iter()
+    .filter_map(|id| {
+      res.iter()
+        .find(|item| item.id == id.as_str())
+        .map(|item| item.code.clone())
+    })
+    .collect::<Vec<String>>();
+  
+  Ok(role_codes)
+}
+
 // MARK: exists_role
 /// 根据搜索条件判断角色是否存在
 #[allow(dead_code)]
