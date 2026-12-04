@@ -26,7 +26,7 @@
     "lru-cache": "11.5.4",
     "mime": "4.1.2",
     "mnemonist": "0.40.8",
-    "mysql2": "3.26.0",
+    "mysql2": "3.26.1",
     "path-to-regexp": "6.3.0",
     "sharp": "0.35.6",
     "sqlstring": "2.3.3",
