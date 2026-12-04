@@ -225,7 +225,7 @@
             
           </view>
           
-          <view
+          <!-- <view
             v-if="props.multiple && props.showSelectAll && !readonly && options4SelectV2.length > 0"
           >
             
@@ -234,7 +234,7 @@
               @change="onSelectAll"
             ></tm-checkbox>
             
-          </view>
+          </view> -->
           
         </view>
         

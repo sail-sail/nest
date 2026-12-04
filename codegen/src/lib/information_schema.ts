@@ -68,6 +68,7 @@ async function getPool(
     port: Number(db.port) || 3306,
     password: db.password,
     connectTimeout: 20 * 1000,
+    allowPublicKeyRetrieval: true,
   });
   const pool = pool0.promise();
   return pool;
