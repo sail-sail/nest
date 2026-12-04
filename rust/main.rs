@@ -42,7 +42,12 @@ use generated::common::gql::server_timing::{
 };
 
 use dotenv::dotenv;
-use tracing::info;
+use tracing::{info, Level, Metadata, Subscriber};
+use tracing_subscriber::{
+  layer::{Context, Layer, SubscriberExt},
+  registry::LookupSpan,
+  util::SubscriberInitExt,
+};
 
 use generated::common::oss::oss_dao;
 use generated::common::tmpfile::tmpfile_dao;
@@ -108,6 +113,41 @@ impl std::io::Write for LocalDailyAppender {
 
   fn flush(&mut self) -> std::io::Result<()> {
     self.file.flush()
+  }
+}
+
+/// 定时任务执行期间静默 info/debug/trace, warn/error 仍正常输出
+struct QuietCronLogLayer;
+
+fn in_quiet_cron_span<S>(ctx: &Context<'_, S>) -> bool
+where S: Subscriber + for<'lookup> LookupSpan<'lookup>,
+{
+  let Some(mut span) = ctx.lookup_current() else {
+    return false;
+  };
+  loop {
+    if span.metadata().name() == app::cron::CRON_QUIET_LOG_SPAN {
+      return true;
+    }
+    let Some(parent) = span.parent() else {
+      return false;
+    };
+    span = parent;
+  }
+}
+
+impl<S> Layer<S> for QuietCronLogLayer
+where S: Subscriber + for<'lookup> LookupSpan<'lookup>,
+{
+  fn enabled(
+    &self,
+    metadata: &Metadata<'_>,
+    ctx: Context<'_, S>,
+  ) -> bool {
+    if *metadata.level() >= Level::INFO && in_quiet_cron_span(&ctx) {
+      return false;
+    }
+    true
   }
 }
 
@@ -483,17 +523,21 @@ async fn async_main() -> Result<(), std::io::Error> {
         format!("{server_title}.log"),
       );
       let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
-      tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .with_writer(non_blocking)
-        .with_ansi(false)
-        .with_timer(tracing_subscriber::fmt::time::LocalTime::rfc_3339())
+      tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::from_default_env())
+        .with(QuietCronLogLayer)
+        .with(tracing_subscriber::fmt::layer()
+          .with_writer(non_blocking)
+          .with_ansi(false)
+          .with_timer(tracing_subscriber::fmt::time::LocalTime::rfc_3339()))
         .init();
       Some(guard)
     } else {
-      tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .with_timer(tracing_subscriber::fmt::time::LocalTime::rfc_3339())
+      tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::from_default_env())
+        .with(QuietCronLogLayer)
+        .with(tracing_subscriber::fmt::layer()
+          .with_timer(tracing_subscriber::fmt::time::LocalTime::rfc_3339()))
         .init();
       None
     }
@@ -527,10 +571,12 @@ async fn async_main() -> Result<(), std::io::Error> {
       .install()
       .expect("Failed to install color_eyre hook");
     if log_path.is_none() {
-      tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .with_ansi(false)
-        .with_timer(tracing_subscriber::fmt::time::LocalTime::rfc_3339())
+      tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::from_default_env())
+        .with(QuietCronLogLayer)
+        .with(tracing_subscriber::fmt::layer()
+          .with_ansi(false)
+          .with_timer(tracing_subscriber::fmt::time::LocalTime::rfc_3339()))
         .init();
       None
     } else {
@@ -540,11 +586,13 @@ async fn async_main() -> Result<(), std::io::Error> {
         format!("{}.log", server_title),
       );
       let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
-      tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .with_writer(non_blocking)
-        .with_ansi(false)
-        .with_timer(tracing_subscriber::fmt::time::LocalTime::rfc_3339())
+      tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::from_default_env())
+        .with(QuietCronLogLayer)
+        .with(tracing_subscriber::fmt::layer()
+          .with_writer(non_blocking)
+          .with_ansi(false)
+          .with_timer(tracing_subscriber::fmt::time::LocalTime::rfc_3339()))
         .init();
       Some(guard)
     }

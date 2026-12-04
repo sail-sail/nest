@@ -51,15 +51,13 @@ pub async fn run_cron_job(
       org_id,
     ))?
     .build()
-    .scope({
-      run_job(
-        job_id,
-        cron_job_id,
-        cron,
-        tenant_id,
-        options,
-      )
-    }).await?;
+    .scope(run_job(
+      job_id,
+      cron_job_id,
+      cron,
+      tenant_id,
+      options,
+    )).await?;
   
   Ok(res)
 }

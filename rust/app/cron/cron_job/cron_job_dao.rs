@@ -9,7 +9,7 @@ use chrono::Utc;
 use chrono_tz::Tz;
 use cron_clock::Schedule;
 use tokio::task::JoinHandle;
-use tracing::{error, info, warn};
+use tracing::{error, info, warn, Instrument};
 
 use generated::common::context::{
   Options,
@@ -32,6 +32,7 @@ use generated::cron::cron_job::cron_job_dao::{
   find_all_cron_job,
 };
 
+use crate::cron::cron_quiet_log_span;
 use crate::cron::job::job_dao::run_job;
 
 /// 已调度的定时任务, key 为 cron_job.seq, value 为排期协程
@@ -133,8 +134,9 @@ async fn run_cron_loop(
       .unwrap_or(Duration::ZERO);
     tokio::time::sleep(wait).await;
     
-    if let Err(err) = run_cron_job_once(&cron_job_model).await {
-      error!("cron 任务 {task_id} 执行失败: {err:?}");
+    match run_cron_job_once(&cron_job_model).instrument(cron_quiet_log_span()).await {
+      Ok(_) => {},
+      Err(err) => error!("cron 任务 {task_id} 执行失败: {err:?}"),
     }
   }
 }
