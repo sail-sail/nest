@@ -305,8 +305,8 @@ pub async fn wxwork_app_notify_post(
 /// 根据企微审批单号同步更新相关业务状态
 pub async fn sys_approval_change_callback(
   sp_no: &str,
-  sp_status: u8,
-  options: Option<Options>,
+  _sp_status: u8,
+  _options: Option<Options>,
 ) -> Result<()> {
   let sp_no = sp_no.trim();
   if sp_no.is_empty() {
