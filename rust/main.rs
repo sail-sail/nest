@@ -144,10 +144,7 @@ where S: Subscriber + for<'lookup> LookupSpan<'lookup>,
     metadata: &Metadata<'_>,
     ctx: Context<'_, S>,
   ) -> bool {
-    if *metadata.level() >= Level::INFO && in_quiet_cron_span(&ctx) {
-      return false;
-    }
-    true
+    !(*metadata.level() >= Level::INFO && in_quiet_cron_span(&ctx))
   }
 }
 
