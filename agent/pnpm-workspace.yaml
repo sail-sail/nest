@@ -4,10 +4,12 @@
 allowBuilds:
   "@deepseek-ai/dsh-subprocess-local": false
   "@google/genai": true
+  cpu-features: true
   esbuild: true
   koffi: false
   node-pty: false
   protobufjs: true
+  ssh2: true
 
 minimumReleaseAgeExclude:
   - '*'
