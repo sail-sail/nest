@@ -42,7 +42,10 @@ use generated::common::gql::server_timing::{
 };
 
 use dotenv::dotenv;
-use tracing::{info, Level, Metadata, Subscriber};
+use tracing::{
+  subscriber::Interest,
+  info, Level, Metadata, Subscriber,
+};
 use tracing_subscriber::{
   layer::{Context, Layer, SubscriberExt},
   registry::LookupSpan,
@@ -139,6 +142,20 @@ where S: Subscriber + for<'lookup> LookupSpan<'lookup>,
 impl<S> Layer<S> for QuietCronLogLayer
 where S: Subscriber + for<'lookup> LookupSpan<'lookup>,
 {
+  fn register_callsite(
+    &self,
+    metadata: &'static Metadata<'static>,
+  ) -> Interest {
+    // 依赖当前 span 的动态过滤必须返回 sometimes,
+    // 否则 tracing 会把 callsite 缓存为 always/never,
+    // 后续每次事件不会重新调用 enabled(), 过滤就不会生效。
+    if *metadata.level() >= Level::INFO {
+      Interest::sometimes()
+    } else {
+      Interest::always()
+    }
+  }
+
   fn enabled(
     &self,
     metadata: &Metadata<'_>,
