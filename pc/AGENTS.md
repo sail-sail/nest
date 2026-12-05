@@ -4,3 +4,4 @@
 2. 新增通用能力前先查 `src/components/`, 不要页面内重复实现
 3. 类型检查 `pnpm run typecheck`
 4. 技能所在目录：`.agents/skills/`
+5. 开发页面需用 unocss 属性的方式开发
