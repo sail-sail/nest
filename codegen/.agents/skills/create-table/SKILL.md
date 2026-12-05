@@ -153,6 +153,18 @@ CREATE TABLE if not exists `{mod}_{table}_audit` (
 | `rem` | 备注 |
 | `is_hidden` | 隐藏记录 |
 | `parent_id` | 树形结构 |
+| `version` | 乐观锁 + 实时推送（表里有该列即自动启用）|
+
+## 乐观锁字段（version）
+
+```sql
+`version` int unsigned NOT NULL DEFAULT 1 COMMENT '版本号',
+```
+
+表里只要有 `version` 列，codegen 就自动开 `hasVersion`（乐观锁）和 `isRealData`（WebSocket），并在 Rust 模型、DAO、PC 页面里按系统字段处理：列表和表单都不显示，更新时作为并发令牌自增。
+
+- **`version` 不要写进 `{mod}.ts` 的 `columns`**。模板里已按 `hasVersion` 单独生成这个字段，配置里再声明一次会重复生成，Rust 编译报 `E0124`（field already declared）/ `E0062`（field specified more than once）。
+- 业务语义的“版本号”（文档版本、模板版本、合同版本这类需要人工填写和展示的）不要用 `version`，换名 `version_no`、`ver` 等，否则会被当成乐观锁、前端不可见。
 
 ## 布尔字段
 
