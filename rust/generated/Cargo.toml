@@ -3,6 +3,9 @@ name = "generated"
 version = "0.0.0"
 edition = "2024"
 
+[lints.cargo]
+unused_dependencies = "allow"
+
 [lints.clippy]
 needless_bool = "allow"
 

@@ -3,6 +3,9 @@ name = "app"
 version = "0.0.0"
 edition = "2024"
 
+[lints.cargo]
+unused_dependencies = "allow"
+
 [dependencies]
 serde_json.workspace = true
 serde.workspace = true
