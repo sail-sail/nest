@@ -16,6 +16,11 @@ metadata:
 - 空白行的缩进与上一行保持一致
 - 主要结构块之间留空行，结构块前写用途注释
 
+## 路由约定
+
+- 路由 `meta.isIndex` 表示该页面是否是首页（供角色首页下拉选项使用），默认为 `false`
+- 只有需要作为可选首页的页面才显式设置 `isIndex: true`
+
 ## UnoCSS Attributify
 - 优先使用 `un-*` 属性
 - 相同前缀合并：`text-sm text-white` → `un-text="sm white"`
