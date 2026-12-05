@@ -76,6 +76,8 @@ aes-gcm = "0.11.1"
 serde_with = "3.24.0"
 csv = "1.4.0"
 docx-handlebars = "0.3.3"
+zip = "9.9.0"
+quick-xml = "0.42.0"
 xlsx-handlebars = "0.2.2"
 tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
 rust-embed = { version = "8.13.0", features = ["include-exclude"] }

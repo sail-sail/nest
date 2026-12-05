@@ -3421,6 +3421,8 @@ pub enum <#=enumColumnName#> {<#
     valUp = valUp.split("_").map(function(item) {
       return item.substring(0, 1).toUpperCase() + item.substring(1).toLowerCase();
     }).join("");
+    // Self 是 Rust 关键字, 且 r#Self 不合法, 变体名加下划线后缀
+    if (valUp === "Self") valUp = "Self_";
   #>
   /// <#=lbl#><#
   if (columnDictDefault.val === val) {
@@ -3445,6 +3447,8 @@ impl fmt::Display for <#=enumColumnName#> {
         valUp = valUp.split("_").map(function(item) {
           return item.substring(0, 1).toUpperCase() + item.substring(1).toLowerCase();
         }).join("");
+        // Self 是 Rust 关键字, 且 r#Self 不合法, 变体名加下划线后缀
+        if (valUp === "Self") valUp = "Self_";
       #>
       Self::<#=valUp#> => write!(f, "<#=val#>"),<#
       }
@@ -3463,6 +3467,8 @@ impl From<<#=enumColumnName#>> for String {
         valUp = valUp.split("_").map(function(item) {
           return item.substring(0, 1).toUpperCase() + item.substring(1).toLowerCase();
         }).join("");
+        // Self 是 Rust 关键字, 且 r#Self 不合法, 变体名加下划线后缀
+        if (valUp === "Self") valUp = "Self_";
       #>
       <#=enumColumnName#>::<#=valUp#> => "<#=val#>".into(),<#
       }
@@ -3489,6 +3495,8 @@ impl FromStr for <#=enumColumnName#> {
         valUp = valUp.split("_").map(function(item) {
           return item.substring(0, 1).toUpperCase() + item.substring(1).toLowerCase();
         }).join("");
+        // Self 是 Rust 关键字, 且 r#Self 不合法, 变体名加下划线后缀
+        if (valUp === "Self") valUp = "Self_";
       #>
       "<#=val#>" => Ok(Self::<#=valUp#>),<#
       }
@@ -3510,6 +3518,8 @@ impl TryFrom<&str> for <#=enumColumnName#> {
         valUp = valUp.split("_").map(function(item) {
           return item.substring(0, 1).toUpperCase() + item.substring(1).toLowerCase();
         }).join("");
+        // Self 是 Rust 关键字, 且 r#Self 不合法, 变体名加下划线后缀
+        if (valUp === "Self") valUp = "Self_";
       #>
       "<#=val#>" => Ok(Self::<#=valUp#>),<#
       }
@@ -3536,6 +3546,8 @@ impl <#=enumColumnName#> {
         valUp = valUp.split("_").map(function(item) {
           return item.substring(0, 1).toUpperCase() + item.substring(1).toLowerCase();
         }).join("");
+        // Self 是 Rust 关键字, 且 r#Self 不合法, 变体名加下划线后缀
+        if (valUp === "Self") valUp = "Self_";
       #>
       Self::<#=valUp#> => "<#=val#>",<#
       }
@@ -3556,6 +3568,8 @@ impl TryFrom<String> for <#=enumColumnName#> {
         valUp = valUp.split("_").map(function(item) {
           return item.substring(0, 1).toUpperCase() + item.substring(1).toLowerCase();
         }).join("");
+        // Self 是 Rust 关键字, 且 r#Self 不合法, 变体名加下划线后缀
+        if (valUp === "Self") valUp = "Self_";
       #>
       "<#=val#>" => Ok(Self::<#=valUp#>),<#
       }
