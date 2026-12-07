@@ -128,46 +128,29 @@ impl FromRow<'_, MySqlRow> for DeptModel {
     // 名称
     let lbl: String = row.try_get("lbl")?;
     // 部门负责人
-    let usr_ids: Option<sqlx::types::Json<HashMap<&str, UsrId>>> = row.try_get("usr_ids")?;
+    let usr_ids: Option<sqlx::types::Json<HashMap<UsrId, u32>>> = row.try_get("usr_ids")?;
     let usr_ids = usr_ids.unwrap_or_default().0;
     let usr_ids = {
-      let mut keys: Vec<u32> = usr_ids.keys()
-        .map(|x| 
-          x.parse::<u32>().unwrap_or_default()
-        )
-        .collect();
-      keys.sort();
-      keys.into_iter()
-        .map(|x| 
-          usr_ids.get(x.to_string().as_str())
-            .unwrap_or(&UsrId::default())
-            .to_owned()
+      let mut items: Vec<(&UsrId, &u32)> = usr_ids.iter().collect();
+      items.sort_by(|a, b| {
+        a.1.cmp(b.1)
+          .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+      });
+      items.into_iter()
+        .map(|(id, _)| 
+          *id
         )
         .collect::<Vec<UsrId>>()
     };
-    let usr_ids_lbl: Option<sqlx::types::Json<HashMap<String, String>>> = row.try_get("usr_ids_lbl")?;
+    let usr_ids_lbl: Option<sqlx::types::Json<HashMap<UsrId, String>>> = row.try_get("usr_ids_lbl")?;
     let usr_ids_lbl = usr_ids_lbl.unwrap_or_default().0;
-    let usr_ids_lbl = {
-      let mut keys: Vec<u32> = usr_ids_lbl.keys()
-        .map(|x| 
-          x.parse::<u32>()
-            .map_err(|_| sqlx::Error::Decode(
-              Box::new(sqlx::error::Error::Protocol(
-                "usr_ids_lbl order_by Invalid u32".to_string()
-              ))
-            ))
-        )
-        .collect::<Result<_, _>>()?;
-      keys.sort();
-      keys
-        .into_iter()
-        .map(|x| 
-          usr_ids_lbl.get(x.to_string().as_str())
-            .map(|x| x.to_string())
-            .unwrap_or_default()
-        )
-        .collect::<Vec<String>>()
-    };
+    let usr_ids_lbl = usr_ids.iter()
+      .map(|id| 
+        usr_ids_lbl.get(id)
+          .cloned()
+          .unwrap_or_default()
+      )
+      .collect::<Vec<String>>();
     // 锁定
     let is_locked: u8 = row.try_get("is_locked")?;
     let is_locked_lbl = is_locked.to_string();

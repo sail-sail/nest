@@ -76,6 +76,7 @@ id,dictbiz_id,_dictbiz_lbl,lbl,val,order_by,tenant_id,is_sys
 - `code` 通常使用 `{mod}_{table}_{column}`；复用旧编码前先确认语义完全一致。
 - `_dict_lbl` / `_dictbiz_lbl` 只在每组首行填写，后续行留空；以 `_` 开头的列不会导入数据库。
 - `val` 必须稳定；字符串值通常使用小写下划线。
+- `val` 会按 PascalCase 直接变成 Rust 枚举变体名，因此不能是 Rust 关键字：`self`（变体成 `Self`）尤其要注意，`r#Self` 也不合法，请改用 `own` 这类近义词；`super`/`crate` 同理。模板已把 `Self` 兜底成 `Self_`，但仍建议在字典值上避开关键字。
 - 每组 `order_by` 从 `1` 连续递增。
 - 固定字典要求主表、明细的 `is_sys=1`；可新增普通字典通常使用 `is_sys=0,is_add=1`。
 - 业务字典主表和明细的 `tenant_id` 必须为 `ZDbZlC1OT8KaDg6soxMCBQ`；缺失或不同都视为错误。

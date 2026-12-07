@@ -14,7 +14,7 @@ use crate::common::context::{
   get_auth_org_id,
 };
 
-use crate::common::gql::model::{PageInput, SortInput};
+use crate::common::gql::model::{PageInput, SortInput, UniqueType};
 
 use super::permit_model::*;
 use super::permit_dao;
@@ -218,10 +218,17 @@ pub async fn creates_permit(
   options: Option<Options>,
 ) -> Result<Vec<PermitId>> {
   
+  // unique_type=update 时, 唯一键命中已有记录走的是修改, 未传入的字段(None)表示不修改,
+  // 不能再按新增校验必填, 否则只更新部分字段的导入会失败
+  let validate_mode = match Options::from(options).get_unique_type() {
+    Some(UniqueType::Update) => ValidateMode::Update,
+    _ => ValidateMode::Create,
+  };
+  
   for permit_input in permit_inputs.iter() {
     permit_dao::validate_permit(
       permit_input,
-      ValidateMode::Create,
+      validate_mode,
     )?;
   }
   

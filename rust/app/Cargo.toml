@@ -3,6 +3,9 @@ name = "app"
 version = "0.0.0"
 edition = "2024"
 
+[lints.cargo]
+unused_dependencies = "allow"
+
 [dependencies]
 serde_json.workspace = true
 serde.workspace = true
@@ -75,6 +78,8 @@ color-eyre.workspace = true
 rand.workspace = true
 csv.workspace = true
 docx-handlebars.workspace = true
+zip.workspace = true
+quick-xml.workspace = true
 xlsx-handlebars.workspace = true
 tokio-tungstenite.workspace = true
 rust-embed.workspace = true

@@ -14,7 +14,7 @@ use crate::common::context::{
   get_auth_org_id,
 };
 
-use crate::common::gql::model::{PageInput, SortInput};
+use crate::common::gql::model::{PageInput, SortInput, UniqueType};
 use crate::common::options::options_dao::update_i18n_version;
 
 use super::i18n_model::*;
@@ -219,10 +219,17 @@ pub async fn creates_i18n(
   options: Option<Options>,
 ) -> Result<Vec<I18nId>> {
   
+  // unique_type=update 时, 唯一键命中已有记录走的是修改, 未传入的字段(None)表示不修改,
+  // 不能再按新增校验必填, 否则只更新部分字段的导入会失败
+  let validate_mode = match Options::from(options).get_unique_type() {
+    Some(UniqueType::Update) => ValidateMode::Update,
+    _ => ValidateMode::Create,
+  };
+  
   for i18n_input in i18n_inputs.iter() {
     i18n_dao::validate_i18n(
       i18n_input,
-      ValidateMode::Create,
+      validate_mode,
     )?;
   }
   
