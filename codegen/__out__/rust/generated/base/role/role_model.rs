@@ -155,146 +155,92 @@ impl FromRow<'_, MySqlRow> for RoleModel {
     // 首页
     let home_url: String = row.try_get("home_url")?;
     // 菜单权限
-    let menu_ids: Option<sqlx::types::Json<HashMap<&str, MenuId>>> = row.try_get("menu_ids")?;
+    let menu_ids: Option<sqlx::types::Json<HashMap<MenuId, u32>>> = row.try_get("menu_ids")?;
     let menu_ids = menu_ids.unwrap_or_default().0;
     let menu_ids = {
-      let mut keys: Vec<u32> = menu_ids.keys()
-        .map(|x| 
-          x.parse::<u32>().unwrap_or_default()
-        )
-        .collect();
-      keys.sort();
-      keys.into_iter()
-        .map(|x| 
-          menu_ids.get(x.to_string().as_str())
-            .unwrap_or(&MenuId::default())
-            .to_owned()
+      let mut items: Vec<(&MenuId, &u32)> = menu_ids.iter().collect();
+      items.sort_by(|a, b| {
+        a.1.cmp(b.1)
+          .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+      });
+      items.into_iter()
+        .map(|(id, _)| 
+          *id
         )
         .collect::<Vec<MenuId>>()
     };
-    let menu_ids_lbl: Option<sqlx::types::Json<HashMap<String, String>>> = row.try_get("menu_ids_lbl")?;
+    let menu_ids_lbl: Option<sqlx::types::Json<HashMap<MenuId, String>>> = row.try_get("menu_ids_lbl")?;
     let menu_ids_lbl = menu_ids_lbl.unwrap_or_default().0;
-    let menu_ids_lbl = {
-      let mut keys: Vec<u32> = menu_ids_lbl.keys()
-        .map(|x| 
-          x.parse::<u32>()
-            .map_err(|_| sqlx::Error::Decode(
-              Box::new(sqlx::error::Error::Protocol(
-                "menu_ids_lbl order_by Invalid u32".to_string()
-              ))
-            ))
-        )
-        .collect::<Result<_, _>>()?;
-      keys.sort();
-      keys
-        .into_iter()
-        .map(|x| 
-          menu_ids_lbl.get(x.to_string().as_str())
-            .map(|x| x.to_string())
-            .unwrap_or_default()
-        )
-        .collect::<Vec<String>>()
-    };
+    let menu_ids_lbl = menu_ids.iter()
+      .map(|id| 
+        menu_ids_lbl.get(id)
+          .cloned()
+          .unwrap_or_default()
+      )
+      .collect::<Vec<String>>();
     // 按钮权限
-    let permit_ids: Option<sqlx::types::Json<HashMap<&str, PermitId>>> = row.try_get("permit_ids")?;
+    let permit_ids: Option<sqlx::types::Json<HashMap<PermitId, u32>>> = row.try_get("permit_ids")?;
     let permit_ids = permit_ids.unwrap_or_default().0;
     let permit_ids = {
-      let mut keys: Vec<u32> = permit_ids.keys()
-        .map(|x| 
-          x.parse::<u32>().unwrap_or_default()
-        )
-        .collect();
-      keys.sort();
-      keys.into_iter()
-        .map(|x| 
-          permit_ids.get(x.to_string().as_str())
-            .unwrap_or(&PermitId::default())
-            .to_owned()
+      let mut items: Vec<(&PermitId, &u32)> = permit_ids.iter().collect();
+      items.sort_by(|a, b| {
+        a.1.cmp(b.1)
+          .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+      });
+      items.into_iter()
+        .map(|(id, _)| 
+          *id
         )
         .collect::<Vec<PermitId>>()
     };
-    let permit_ids_lbl: Option<sqlx::types::Json<HashMap<String, String>>> = row.try_get("permit_ids_lbl")?;
+    let permit_ids_lbl: Option<sqlx::types::Json<HashMap<PermitId, String>>> = row.try_get("permit_ids_lbl")?;
     let permit_ids_lbl = permit_ids_lbl.unwrap_or_default().0;
-    let permit_ids_lbl = {
-      let mut keys: Vec<u32> = permit_ids_lbl.keys()
-        .map(|x| 
-          x.parse::<u32>()
-            .map_err(|_| sqlx::Error::Decode(
-              Box::new(sqlx::error::Error::Protocol(
-                "permit_ids_lbl order_by Invalid u32".to_string()
-              ))
-            ))
-        )
-        .collect::<Result<_, _>>()?;
-      keys.sort();
-      keys
-        .into_iter()
-        .map(|x| 
-          permit_ids_lbl.get(x.to_string().as_str())
-            .map(|x| x.to_string())
-            .unwrap_or_default()
-        )
-        .collect::<Vec<String>>()
-    };
+    let permit_ids_lbl = permit_ids.iter()
+      .map(|id| 
+        permit_ids_lbl.get(id)
+          .cloned()
+          .unwrap_or_default()
+      )
+      .collect::<Vec<String>>();
     // 数据权限
-    let data_permit_ids: Option<sqlx::types::Json<HashMap<&str, DataPermitId>>> = row.try_get("data_permit_ids")?;
+    let data_permit_ids: Option<sqlx::types::Json<HashMap<DataPermitId, u32>>> = row.try_get("data_permit_ids")?;
     let data_permit_ids = data_permit_ids.unwrap_or_default().0;
     let data_permit_ids = {
-      let mut keys: Vec<u32> = data_permit_ids.keys()
-        .map(|x| 
-          x.parse::<u32>().unwrap_or_default()
-        )
-        .collect();
-      keys.sort();
-      keys.into_iter()
-        .map(|x| 
-          data_permit_ids.get(x.to_string().as_str())
-            .unwrap_or(&DataPermitId::default())
-            .to_owned()
+      let mut items: Vec<(&DataPermitId, &u32)> = data_permit_ids.iter().collect();
+      items.sort_by(|a, b| {
+        a.1.cmp(b.1)
+          .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+      });
+      items.into_iter()
+        .map(|(id, _)| 
+          *id
         )
         .collect::<Vec<DataPermitId>>()
     };
     // 字段权限
-    let field_permit_ids: Option<sqlx::types::Json<HashMap<&str, FieldPermitId>>> = row.try_get("field_permit_ids")?;
+    let field_permit_ids: Option<sqlx::types::Json<HashMap<FieldPermitId, u32>>> = row.try_get("field_permit_ids")?;
     let field_permit_ids = field_permit_ids.unwrap_or_default().0;
     let field_permit_ids = {
-      let mut keys: Vec<u32> = field_permit_ids.keys()
-        .map(|x| 
-          x.parse::<u32>().unwrap_or_default()
-        )
-        .collect();
-      keys.sort();
-      keys.into_iter()
-        .map(|x| 
-          field_permit_ids.get(x.to_string().as_str())
-            .unwrap_or(&FieldPermitId::default())
-            .to_owned()
+      let mut items: Vec<(&FieldPermitId, &u32)> = field_permit_ids.iter().collect();
+      items.sort_by(|a, b| {
+        a.1.cmp(b.1)
+          .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+      });
+      items.into_iter()
+        .map(|(id, _)| 
+          *id
         )
         .collect::<Vec<FieldPermitId>>()
     };
-    let field_permit_ids_lbl: Option<sqlx::types::Json<HashMap<String, String>>> = row.try_get("field_permit_ids_lbl")?;
+    let field_permit_ids_lbl: Option<sqlx::types::Json<HashMap<FieldPermitId, String>>> = row.try_get("field_permit_ids_lbl")?;
     let field_permit_ids_lbl = field_permit_ids_lbl.unwrap_or_default().0;
-    let field_permit_ids_lbl = {
-      let mut keys: Vec<u32> = field_permit_ids_lbl.keys()
-        .map(|x| 
-          x.parse::<u32>()
-            .map_err(|_| sqlx::Error::Decode(
-              Box::new(sqlx::error::Error::Protocol(
-                "field_permit_ids_lbl order_by Invalid u32".to_string()
-              ))
-            ))
-        )
-        .collect::<Result<_, _>>()?;
-      keys.sort();
-      keys
-        .into_iter()
-        .map(|x| 
-          field_permit_ids_lbl.get(x.to_string().as_str())
-            .map(|x| x.to_string())
-            .unwrap_or_default()
-        )
-        .collect::<Vec<String>>()
-    };
+    let field_permit_ids_lbl = field_permit_ids.iter()
+      .map(|id| 
+        field_permit_ids_lbl.get(id)
+          .cloned()
+          .unwrap_or_default()
+      )
+      .collect::<Vec<String>>();
     // 接收审核消息
     let is_audit_msg: u8 = row.try_get("is_audit_msg")?;
     let is_audit_msg_lbl = is_audit_msg.to_string();

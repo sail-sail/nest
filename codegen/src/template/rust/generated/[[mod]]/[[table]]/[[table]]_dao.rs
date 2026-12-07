@@ -1761,16 +1761,16 @@ const fromQueryIsAsync = (hasDataPermit() && hasCreateUsrId)
   #><#
     if (foreignKey.type === "many2many") {
   #>
-  left join (select json_objectagg(<#=many2many.mod#>_<#=many2many.table#>.order_by,<#=foreignKey.mod#>_<#=foreignTable#>.id) <#=column_name#>,<#
+  left join (select json_objectagg(<#=foreignKey.mod#>_<#=foreignTable#>.id,<#=many2many.mod#>_<#=many2many.table#>.order_by) <#=column_name#>,<#
     if ((foreignKey.lbl && !modelLabel) || foreignKey.isForceJoinQuery) {
   #>
-  json_objectagg(<#=many2many.mod#>_<#=many2many.table#>.order_by,<#=foreignKey.mod#>_<#=foreignTable#>.<#=foreignKey.lbl#>) <#=column_name#>_lbl,<#
+  json_objectagg(<#=foreignKey.mod#>_<#=foreignTable#>.id,<#=foreignKey.mod#>_<#=foreignTable#>.<#=foreignKey.lbl#>) <#=column_name#>_lbl,<#
     }
   #><#
     for (let j = 0; j < cascade_fields.length; j++) {
       const cascade_field = cascade_fields[j];
   #>
-  json_objectagg(<#=many2many.mod#>_<#=many2many.table#>.order_by,<#=foreignKey.mod#>_<#=foreignTable#>.<#=cascade_field#>) <#=column_name#>_<#=cascade_field#>,<#
+  json_objectagg(<#=foreignKey.mod#>_<#=foreignTable#>.id,<#=foreignKey.mod#>_<#=foreignTable#>.<#=cascade_field#>) <#=column_name#>_<#=cascade_field#>,<#
     }
   #>
   <#=mod#>_<#=table#>.id <#=many2many.column1#> from <#=many2many.mod#>_<#=many2many.table#>
