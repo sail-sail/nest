@@ -81,21 +81,12 @@
             label="消息"
             prop="message_id"
           >
-            <CustomSelect
+            <SelectInputMessage
               v-model="dialogModel.message_id"
-              :method="getListMessage"
-              dirty-key="消息"
-              :find-by-values="findByIdsMessage"
-              :options-map="((item: MessageModel) => {
-                return {
-                  label: item.content,
-                  value: item.id,
-                };
-              })"
               placeholder="请选择 消息"
               :readonly="isLocked || isReadonly"
               :page-inited="inited"
-            ></CustomSelect>
+            ></SelectInputMessage>
           </el-form-item>
         </template>
         
@@ -104,22 +95,13 @@
             label="接收人"
             prop="receiver_usr_id"
           >
-            <CustomSelect
+            <SelectInputUsr
               v-model="dialogModel.receiver_usr_id"
               v-model:model-label="dialogModel.receiver_usr_id_lbl"
-              :method="getListUsr"
-              dirty-key="用户"
-              :find-by-values="findByIdsUsr"
-              :options-map="((item: UsrModel) => {
-                return {
-                  label: item.lbl,
-                  value: item.id,
-                };
-              })"
               placeholder="请选择 接收人"
               :readonly="isLocked || isReadonly"
               :page-inited="inited"
-            ></CustomSelect>
+            ></SelectInputUsr>
           </el-form-item>
         </template>
         
@@ -287,22 +269,16 @@ import {
 } from "./Api.ts";
 
 import {
-  getListMessage,
-  getListUsr,
   getListOrg,
 } from "./Api.ts";
 
 import {
-  findByIdsMessage,
-} from "@/views/base/message/Api.ts";
-
-import {
-  findByIdsUsr,
-} from "@/views/base/usr/Api.ts";
-
-import {
   findByIdsOrg,
 } from "@/views/base/org/Api.ts";
+
+import SelectInputMessage from "@/views/base/message/SelectInput.vue";
+
+import SelectInputUsr from "@/views/base/usr/SelectInput.vue";
 
 const emit = defineEmits<{
   nextId: [
