@@ -164,128 +164,77 @@ impl FromRow<'_, MySqlRow> for UsrModel {
     // 密码
     let password: String = row.try_get("password")?;
     // 所属角色
-    let role_ids: Option<sqlx::types::Json<HashMap<&str, RoleId>>> = row.try_get("role_ids")?;
+    let role_ids: Option<sqlx::types::Json<HashMap<RoleId, u32>>> = row.try_get("role_ids")?;
     let role_ids = role_ids.unwrap_or_default().0;
     let role_ids = {
-      let mut keys: Vec<u32> = role_ids.keys()
-        .map(|x| 
-          x.parse::<u32>().unwrap_or_default()
-        )
-        .collect();
-      keys.sort();
-      keys.into_iter()
-        .map(|x| 
-          role_ids.get(x.to_string().as_str())
-            .unwrap_or(&RoleId::default())
-            .to_owned()
+      let mut items: Vec<(&RoleId, &u32)> = role_ids.iter().collect();
+      items.sort_by(|a, b| {
+        a.1.cmp(b.1)
+          .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+      });
+      items.into_iter()
+        .map(|(id, _)| 
+          *id
         )
         .collect::<Vec<RoleId>>()
     };
-    let role_ids_lbl: Option<sqlx::types::Json<HashMap<String, String>>> = row.try_get("role_ids_lbl")?;
+    let role_ids_lbl: Option<sqlx::types::Json<HashMap<RoleId, String>>> = row.try_get("role_ids_lbl")?;
     let role_ids_lbl = role_ids_lbl.unwrap_or_default().0;
-    let role_ids_lbl = {
-      let mut keys: Vec<u32> = role_ids_lbl.keys()
-        .map(|x| 
-          x.parse::<u32>()
-            .map_err(|_| sqlx::Error::Decode(
-              Box::new(sqlx::error::Error::Protocol(
-                "role_ids_lbl order_by Invalid u32".to_string()
-              ))
-            ))
-        )
-        .collect::<Result<_, _>>()?;
-      keys.sort();
-      keys
-        .into_iter()
-        .map(|x| 
-          role_ids_lbl.get(x.to_string().as_str())
-            .map(|x| x.to_string())
-            .unwrap_or_default()
-        )
-        .collect::<Vec<String>>()
-    };
+    let role_ids_lbl = role_ids.iter()
+      .map(|id| 
+        role_ids_lbl.get(id)
+          .cloned()
+          .unwrap_or_default()
+      )
+      .collect::<Vec<String>>();
     // 所属部门
-    let dept_ids: Option<sqlx::types::Json<HashMap<&str, DeptId>>> = row.try_get("dept_ids")?;
+    let dept_ids: Option<sqlx::types::Json<HashMap<DeptId, u32>>> = row.try_get("dept_ids")?;
     let dept_ids = dept_ids.unwrap_or_default().0;
     let dept_ids = {
-      let mut keys: Vec<u32> = dept_ids.keys()
-        .map(|x| 
-          x.parse::<u32>().unwrap_or_default()
-        )
-        .collect();
-      keys.sort();
-      keys.into_iter()
-        .map(|x| 
-          dept_ids.get(x.to_string().as_str())
-            .unwrap_or(&DeptId::default())
-            .to_owned()
+      let mut items: Vec<(&DeptId, &u32)> = dept_ids.iter().collect();
+      items.sort_by(|a, b| {
+        a.1.cmp(b.1)
+          .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+      });
+      items.into_iter()
+        .map(|(id, _)| 
+          *id
         )
         .collect::<Vec<DeptId>>()
     };
-    let dept_ids_lbl: Option<sqlx::types::Json<HashMap<String, String>>> = row.try_get("dept_ids_lbl")?;
+    let dept_ids_lbl: Option<sqlx::types::Json<HashMap<DeptId, String>>> = row.try_get("dept_ids_lbl")?;
     let dept_ids_lbl = dept_ids_lbl.unwrap_or_default().0;
-    let dept_ids_lbl = {
-      let mut keys: Vec<u32> = dept_ids_lbl.keys()
-        .map(|x| 
-          x.parse::<u32>()
-            .map_err(|_| sqlx::Error::Decode(
-              Box::new(sqlx::error::Error::Protocol(
-                "dept_ids_lbl order_by Invalid u32".to_string()
-              ))
-            ))
-        )
-        .collect::<Result<_, _>>()?;
-      keys.sort();
-      keys
-        .into_iter()
-        .map(|x| 
-          dept_ids_lbl.get(x.to_string().as_str())
-            .map(|x| x.to_string())
-            .unwrap_or_default()
-        )
-        .collect::<Vec<String>>()
-    };
+    let dept_ids_lbl = dept_ids.iter()
+      .map(|id| 
+        dept_ids_lbl.get(id)
+          .cloned()
+          .unwrap_or_default()
+      )
+      .collect::<Vec<String>>();
     // 所属组织
-    let org_ids: Option<sqlx::types::Json<HashMap<&str, OrgId>>> = row.try_get("org_ids")?;
+    let org_ids: Option<sqlx::types::Json<HashMap<OrgId, u32>>> = row.try_get("org_ids")?;
     let org_ids = org_ids.unwrap_or_default().0;
     let org_ids = {
-      let mut keys: Vec<u32> = org_ids.keys()
-        .map(|x| 
-          x.parse::<u32>().unwrap_or_default()
-        )
-        .collect();
-      keys.sort();
-      keys.into_iter()
-        .map(|x| 
-          org_ids.get(x.to_string().as_str())
-            .unwrap_or(&OrgId::default())
-            .to_owned()
+      let mut items: Vec<(&OrgId, &u32)> = org_ids.iter().collect();
+      items.sort_by(|a, b| {
+        a.1.cmp(b.1)
+          .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+      });
+      items.into_iter()
+        .map(|(id, _)| 
+          *id
         )
         .collect::<Vec<OrgId>>()
     };
-    let org_ids_lbl: Option<sqlx::types::Json<HashMap<String, String>>> = row.try_get("org_ids_lbl")?;
+    let org_ids_lbl: Option<sqlx::types::Json<HashMap<OrgId, String>>> = row.try_get("org_ids_lbl")?;
     let org_ids_lbl = org_ids_lbl.unwrap_or_default().0;
-    let org_ids_lbl = {
-      let mut keys: Vec<u32> = org_ids_lbl.keys()
-        .map(|x| 
-          x.parse::<u32>()
-            .map_err(|_| sqlx::Error::Decode(
-              Box::new(sqlx::error::Error::Protocol(
-                "org_ids_lbl order_by Invalid u32".to_string()
-              ))
-            ))
-        )
-        .collect::<Result<_, _>>()?;
-      keys.sort();
-      keys
-        .into_iter()
-        .map(|x| 
-          org_ids_lbl.get(x.to_string().as_str())
-            .map(|x| x.to_string())
-            .unwrap_or_default()
-        )
-        .collect::<Vec<String>>()
-    };
+    let org_ids_lbl = org_ids.iter()
+      .map(|id| 
+        org_ids_lbl.get(id)
+          .cloned()
+          .unwrap_or_default()
+      )
+      .collect::<Vec<String>>();
     // 默认组织
     let default_org_id: OrgId = row.try_get("default_org_id")?;
     let default_org_id_lbl: Option<&str> = row.try_get("default_org_id_lbl")?;

@@ -689,25 +689,25 @@ fn get_from_query(
     .unwrap_or(0);
   
   let from_query = r#"base_role t
-  left join (select json_objectagg(base_role_menu.order_by,base_menu.id) menu_ids,
-  json_objectagg(base_role_menu.order_by,base_menu.lbl) menu_ids_lbl,
+  left join (select json_objectagg(base_menu.id,base_role_menu.order_by) menu_ids,
+  json_objectagg(base_menu.id,base_menu.lbl) menu_ids_lbl,
   base_role.id role_id from base_role_menu
   inner join base_menu on base_menu.id=base_role_menu.menu_id
   inner join base_role on base_role.id=base_role_menu.role_id where base_role_menu.is_deleted=?
   group by role_id) _menu on _menu.role_id=t.id
-  left join (select json_objectagg(base_role_permit.order_by,base_permit.id) permit_ids,
-  json_objectagg(base_role_permit.order_by,base_permit.lbl) permit_ids_lbl,
+  left join (select json_objectagg(base_permit.id,base_role_permit.order_by) permit_ids,
+  json_objectagg(base_permit.id,base_permit.lbl) permit_ids_lbl,
   base_role.id role_id from base_role_permit
   inner join base_permit on base_permit.id=base_role_permit.permit_id
   inner join base_role on base_role.id=base_role_permit.role_id where base_role_permit.is_deleted=?
   group by role_id) _permit on _permit.role_id=t.id
-  left join (select json_objectagg(base_role_data_permit.order_by,base_data_permit.id) data_permit_ids,
+  left join (select json_objectagg(base_data_permit.id,base_role_data_permit.order_by) data_permit_ids,
   base_role.id role_id from base_role_data_permit
   inner join base_data_permit on base_data_permit.id=base_role_data_permit.data_permit_id
   inner join base_role on base_role.id=base_role_data_permit.role_id where base_role_data_permit.is_deleted=?
   group by role_id) _data_permit on _data_permit.role_id=t.id
-  left join (select json_objectagg(base_role_field_permit.order_by,base_field_permit.id) field_permit_ids,
-  json_objectagg(base_role_field_permit.order_by,base_field_permit.lbl) field_permit_ids_lbl,
+  left join (select json_objectagg(base_field_permit.id,base_role_field_permit.order_by) field_permit_ids,
+  json_objectagg(base_field_permit.id,base_field_permit.lbl) field_permit_ids_lbl,
   base_role.id role_id from base_role_field_permit
   inner join base_field_permit on base_field_permit.id=base_role_field_permit.field_permit_id
   inner join base_role on base_role.id=base_role_field_permit.role_id where base_role_field_permit.is_deleted=?
