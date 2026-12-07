@@ -150,6 +150,17 @@ function assertDistReady() {
   }
 }
 
+// 非交互的 bash -lc 不会执行 .bashrc 里的 nvm 初始化；服务器可能只把 node 软链到
+// /usr/local/bin，而 npm 留在 nvm 的 bin 目录。把当前 node 真实所在目录加入 PATH，
+// 既保证 npm/npx 可用，也避免切换到与 node 不同的版本。
+const remotePathBootstrap = [
+  "if command -v node >/dev/null 2>&1; then",
+  '  NODE_BIN="$(dirname "$(readlink -f "$(command -v node)")")"',
+  '  [ -x "$NODE_BIN/npm" ] && PATH="$NODE_BIN:$PATH"',
+  "fi",
+  "export PATH",
+].join("\n");
+
 async function runRemote(ssh, script, label) {
   const startedAt = Date.now();
   const marker = `__PUBLISH_EXIT_${randomUUID().slice(0, 8)}__`;
@@ -158,7 +169,7 @@ async function runRemote(ssh, script, label) {
   let output;
   try {
     output = String(
-      (await ssh.exec(`bash -lc ${shq(`( ${script}\n) 2>&1; echo "${marker}:$?"`)}`)) ?? "",
+      (await ssh.exec(`bash -lc ${shq(`( ${remotePathBootstrap}\n${script}\n) 2>&1; echo "${marker}:$?"`)}`)) ?? "",
     );
   } catch (err) {
     log(`${label} 失败：SSH 执行错误 ${String(err?.message || err).trim()}`);
