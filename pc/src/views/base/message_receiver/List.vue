@@ -33,20 +33,14 @@
           label="消息"
           prop="message_id"
         >
-          <CustomSelect
+          <SelectInputMessage
             v-model="message_id_search"
-            :method="getListMessage"
-            dirty-key="消息"
-            :options-map="((item: MessageModel) => {
-              return {
-                label: item.content,
-                value: item.id,
-              };
-            })"
+            v-model:model-label="search.message_id_content_like"
             placeholder="请选择 消息"
+            :label-readonly="false"
             multiple
             @change="onSearch(false)"
-          ></CustomSelect>
+          ></SelectInputMessage>
         </el-form-item>
       </template>
       
@@ -55,20 +49,14 @@
           label="接收人"
           prop="receiver_usr_id"
         >
-          <CustomSelect
+          <SelectInputUsr
             v-model="receiver_usr_id_search"
-            :method="getListUsr"
-            dirty-key="用户"
-            :options-map="((item: UsrModel) => {
-              return {
-                label: item.lbl,
-                value: item.id,
-              };
-            })"
+            v-model:model-label="search.receiver_usr_id_lbl_like"
             placeholder="请选择 接收人"
+            :label-readonly="false"
             multiple
             @change="onSearch(false)"
-          ></CustomSelect>
+          ></SelectInputUsr>
         </el-form-item>
       </template>
       
@@ -679,6 +667,10 @@
 <script lang="ts" setup>
 import Detail from "./Detail.vue";
 
+import SelectInputMessage from "@/views/base/message/SelectInput.vue";
+
+import SelectInputUsr from "@/views/base/usr/SelectInput.vue";
+
 import {
   getPagePathMessageReceiver,
   findAllMessageReceiver,
@@ -689,11 +681,6 @@ import {
   useExportExcelMessageReceiver,
   importModelsMessageReceiver,
   useDownloadImportTemplateMessageReceiver,
-} from "./Api.ts";
-
-import {
-  getListMessage, // 消息
-  getListUsr, // 接收人
 } from "./Api.ts";
 
 defineOptions({

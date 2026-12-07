@@ -20,10 +20,10 @@ use base64::{engine::general_purpose, Engine};
 use crate::common::exceptions::service_exception::ServiceException;
 
 static JWT_ENCODING_KEY: LazyLock<EncodingKey> =
-  LazyLock::new(|| EncodingKey::from_secret(SECRET_KEY.as_bytes()));
+  LazyLock::new(|| EncodingKey::from_secret(SECRET_KEY.as_bytes()).expect("server_secret_key 不能为空"));
 
 static JWT_DECODING_KEY: LazyLock<DecodingKey> =
-  LazyLock::new(|| DecodingKey::from_secret(SECRET_KEY.as_bytes()));
+  LazyLock::new(|| DecodingKey::from_secret(SECRET_KEY.as_bytes()).expect("server_secret_key 不能为空"));
 
 static JWT_VALIDATION: LazyLock<Validation> = LazyLock::new(|| {
   let mut validation = Validation::new(Algorithm::HS256);
@@ -124,8 +124,8 @@ mod test {
   
   #[test]
   fn test_jwt() {
-    let encoding_key = EncodingKey::from_secret(b"38e52379-9e94-467c-8e63-17ad318fc845");
-    let decoding_key = DecodingKey::from_secret(b"38e52379-9e94-467c-8e63-17ad318fc845");
+    let encoding_key = EncodingKey::from_secret(b"38e52379-9e94-467c-8e63-17ad318fc845").unwrap();
+    let decoding_key = DecodingKey::from_secret(b"38e52379-9e94-467c-8e63-17ad318fc845").unwrap();
     let validation = Validation {
       validate_exp: false,
       ..Default::default()
