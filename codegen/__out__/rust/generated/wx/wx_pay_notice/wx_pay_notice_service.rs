@@ -14,7 +14,7 @@ use crate::common::context::{
   get_auth_org_id,
 };
 
-use crate::common::gql::model::{PageInput, SortInput};
+use crate::common::gql::model::{PageInput, SortInput, UniqueType};
 
 use crate::base::tenant::tenant_model::TenantId;
 
@@ -220,10 +220,17 @@ pub async fn creates_wx_pay_notice(
   options: Option<Options>,
 ) -> Result<Vec<WxPayNoticeId>> {
   
+  // unique_type=update 时, 唯一键命中已有记录走的是修改, 未传入的字段(None)表示不修改,
+  // 不能再按新增校验必填, 否则只更新部分字段的导入会失败
+  let validate_mode = match Options::from(options).get_unique_type() {
+    Some(UniqueType::Update) => ValidateMode::Update,
+    _ => ValidateMode::Create,
+  };
+  
   for wx_pay_notice_input in wx_pay_notice_inputs.iter() {
     wx_pay_notice_dao::validate_wx_pay_notice(
       wx_pay_notice_input,
-      ValidateMode::Create,
+      validate_mode,
     )?;
   }
   
