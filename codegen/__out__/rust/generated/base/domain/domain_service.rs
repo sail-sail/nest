@@ -14,7 +14,7 @@ use crate::common::context::{
   get_auth_org_id,
 };
 
-use crate::common::gql::model::{PageInput, SortInput};
+use crate::common::gql::model::{PageInput, SortInput, UniqueType};
 
 use super::domain_model::*;
 use super::domain_dao;
@@ -218,10 +218,17 @@ pub async fn creates_domain(
   options: Option<Options>,
 ) -> Result<Vec<DomainId>> {
   
+  // unique_type=update 时, 唯一键命中已有记录走的是修改, 未传入的字段(None)表示不修改,
+  // 不能再按新增校验必填, 否则只更新部分字段的导入会失败
+  let validate_mode = match Options::from(options).get_unique_type() {
+    Some(UniqueType::Update) => ValidateMode::Update,
+    _ => ValidateMode::Create,
+  };
+  
   for domain_input in domain_inputs.iter() {
     domain_dao::validate_domain(
       domain_input,
-      ValidateMode::Create,
+      validate_mode,
     )?;
   }
   
