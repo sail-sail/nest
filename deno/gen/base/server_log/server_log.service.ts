@@ -1,5 +1,8 @@
-import type {
+import {
   UniqueType,
+} from "/gen/types.ts";
+
+import type {
   PageInput,
   SortInput,
 } from "/gen/types.ts";
@@ -218,8 +221,11 @@ export async function createsServerLog(
   },
 ): Promise<ServerLogId[]> {
   
+  // uniqueType=update 时, 唯一键命中已有记录走的是修改, 未传入的字段表示不修改,
+  // 不能再按新增校验必填, 否则只更新部分字段的导入会失败
+  const validate_mode = options?.uniqueType === UniqueType.Update ? "update" : "create";
   for (const input of inputs) {
-    await validateServerLog(input, { mode: "create" });
+    await validateServerLog(input, { mode: validate_mode });
   }
   const server_log_ids = await server_logDao.createsServerLog(inputs, options);
   

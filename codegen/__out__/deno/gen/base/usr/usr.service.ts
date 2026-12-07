@@ -1,5 +1,8 @@
-import type {
+import {
   UniqueType,
+} from "/gen/types.ts";
+
+import type {
   PageInput,
   SortInput,
 } from "/gen/types.ts";
@@ -195,8 +198,11 @@ export async function createsUsr(
   },
 ): Promise<UsrId[]> {
   
+  // uniqueType=update 时, 唯一键命中已有记录走的是修改, 未传入的字段表示不修改,
+  // 不能再按新增校验必填, 否则只更新部分字段的导入会失败
+  const validate_mode = options?.uniqueType === UniqueType.Update ? "update" : "create";
   for (const input of inputs) {
-    await validateUsr(input, { mode: "create" });
+    await validateUsr(input, { mode: validate_mode });
   }
   const usr_ids = await usrDao.createsUsr(inputs, options);
   

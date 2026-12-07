@@ -243,8 +243,8 @@ async function getFromQuery(
   const is_deleted = search?.is_deleted ?? 0;
   let fromQuery = `base_tenant t
   left join(select
-  json_objectagg(base_tenant_domain.order_by,base_domain.id) domain_ids,
-  json_objectagg(base_tenant_domain.order_by,base_domain.lbl) domain_ids_lbl,
+  json_objectagg(base_domain.id,base_tenant_domain.order_by) domain_ids,
+  json_objectagg(base_domain.id,base_domain.lbl) domain_ids_lbl,
   base_tenant.id tenant_id
   from base_tenant_domain
   inner join base_domain on base_domain.id=base_tenant_domain.domain_id
@@ -252,8 +252,8 @@ async function getFromQuery(
   where base_tenant_domain.is_deleted=${ args.push(is_deleted) }
   group by tenant_id) _domain on _domain.tenant_id=t.id
   left join(select
-  json_objectagg(base_tenant_menu.order_by,base_menu.id) menu_ids,
-  json_objectagg(base_tenant_menu.order_by,base_menu.lbl) menu_ids_lbl,
+  json_objectagg(base_menu.id,base_tenant_menu.order_by) menu_ids,
+  json_objectagg(base_menu.id,base_menu.lbl) menu_ids_lbl,
   base_tenant.id tenant_id
   from base_tenant_menu
   inner join base_menu on base_menu.id=base_tenant_menu.menu_id
@@ -598,52 +598,28 @@ export async function findAllTenant(
   for (const item of result) {
     
     // 所属域名
-    if (item.domain_ids) {
-      const obj = item.domain_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const domain_ids_items = item.domain_ids
+      ? Object.entries(item.domain_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.domain_ids = keys.map((key) => obj[key]);
-    } else {
-      item.domain_ids = [ ];
-    }
-    if (item.domain_ids_lbl) {
-      const obj = item.domain_ids_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.domain_ids_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.domain_ids_lbl = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.domain_ids = domain_ids_items.map(([id]) => id) as typeof item.domain_ids;
+    const domain_ids_lbl = item.domain_ids_lbl as unknown as Record<string, string> | undefined;
+    item.domain_ids_lbl = domain_ids_items.map(([id]) => domain_ids_lbl?.[id] ?? "");
     
     // 菜单权限
-    if (item.menu_ids) {
-      const obj = item.menu_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const menu_ids_items = item.menu_ids
+      ? Object.entries(item.menu_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.menu_ids = keys.map((key) => obj[key]);
-    } else {
-      item.menu_ids = [ ];
-    }
-    if (item.menu_ids_lbl) {
-      const obj = item.menu_ids_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.menu_ids_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.menu_ids_lbl = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.menu_ids = menu_ids_items.map(([id]) => id) as typeof item.menu_ids;
+    const menu_ids_lbl = item.menu_ids_lbl as unknown as Record<string, string> | undefined;
+    item.menu_ids_lbl = menu_ids_items.map(([id]) => menu_ids_lbl?.[id] ?? "");
   }
   
   const [

@@ -59,8 +59,11 @@ if (hasAudit) {
 
 #><#
 const hasSummary = columns.some((column) => column.showSummary);
-#>import type {
+#>import {
   UniqueType,
+} from "/gen/types.ts";
+
+import type {
   PageInput,
   SortInput,
 } from "/gen/types.ts";<#
@@ -656,8 +659,11 @@ export async function creates<#=Table_Up#>(
   },
 ): Promise<<#=Table_Up#>Id[]> {
   
+  // uniqueType=update 时, 唯一键命中已有记录走的是修改, 未传入的字段表示不修改,
+  // 不能再按新增校验必填, 否则只更新部分字段的导入会失败
+  const validate_mode = options?.uniqueType === UniqueType.Update ? "update" : "create";
   for (const input of inputs) {
-    await validate<#=Table_Up#>(input, { mode: "create" });
+    await validate<#=Table_Up#>(input, { mode: validate_mode });
   }<#
   if (hasAudit) {
   #>

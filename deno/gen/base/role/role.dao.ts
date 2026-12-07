@@ -261,8 +261,8 @@ async function getFromQuery(
   const is_deleted = search?.is_deleted ?? 0;
   let fromQuery = `base_role t
   left join(select
-  json_objectagg(base_role_menu.order_by,base_menu.id) menu_ids,
-  json_objectagg(base_role_menu.order_by,base_menu.lbl) menu_ids_lbl,
+  json_objectagg(base_menu.id,base_role_menu.order_by) menu_ids,
+  json_objectagg(base_menu.id,base_menu.lbl) menu_ids_lbl,
   base_role.id role_id
   from base_role_menu
   inner join base_menu on base_menu.id=base_role_menu.menu_id
@@ -270,8 +270,8 @@ async function getFromQuery(
   where base_role_menu.is_deleted=${ args.push(is_deleted) }
   group by role_id) _menu on _menu.role_id=t.id
   left join(select
-  json_objectagg(base_role_permit.order_by,base_permit.id) permit_ids,
-  json_objectagg(base_role_permit.order_by,base_permit.lbl) permit_ids_lbl,
+  json_objectagg(base_permit.id,base_role_permit.order_by) permit_ids,
+  json_objectagg(base_permit.id,base_permit.lbl) permit_ids_lbl,
   base_role.id role_id
   from base_role_permit
   inner join base_permit on base_permit.id=base_role_permit.permit_id
@@ -279,7 +279,7 @@ async function getFromQuery(
   where base_role_permit.is_deleted=${ args.push(is_deleted) }
   group by role_id) _permit on _permit.role_id=t.id
   left join(select
-  json_objectagg(base_role_data_permit.order_by,base_data_permit.id) data_permit_ids,
+  json_objectagg(base_data_permit.id,base_role_data_permit.order_by) data_permit_ids,
   base_role.id role_id
   from base_role_data_permit
   inner join base_data_permit on base_data_permit.id=base_role_data_permit.data_permit_id
@@ -287,8 +287,8 @@ async function getFromQuery(
   where base_role_data_permit.is_deleted=${ args.push(is_deleted) }
   group by role_id) _data_permit on _data_permit.role_id=t.id
   left join(select
-  json_objectagg(base_role_field_permit.order_by,base_field_permit.id) field_permit_ids,
-  json_objectagg(base_role_field_permit.order_by,base_field_permit.lbl) field_permit_ids_lbl,
+  json_objectagg(base_field_permit.id,base_role_field_permit.order_by) field_permit_ids,
+  json_objectagg(base_field_permit.id,base_field_permit.lbl) field_permit_ids_lbl,
   base_role.id role_id
   from base_role_field_permit
   inner join base_field_permit on base_field_permit.id=base_role_field_permit.field_permit_id
@@ -716,89 +716,50 @@ export async function findAllRole(
   for (const item of result) {
     
     // 菜单权限
-    if (item.menu_ids) {
-      const obj = item.menu_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const menu_ids_items = item.menu_ids
+      ? Object.entries(item.menu_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.menu_ids = keys.map((key) => obj[key]);
-    } else {
-      item.menu_ids = [ ];
-    }
-    if (item.menu_ids_lbl) {
-      const obj = item.menu_ids_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.menu_ids_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.menu_ids_lbl = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.menu_ids = menu_ids_items.map(([id]) => id) as typeof item.menu_ids;
+    const menu_ids_lbl = item.menu_ids_lbl as unknown as Record<string, string> | undefined;
+    item.menu_ids_lbl = menu_ids_items.map(([id]) => menu_ids_lbl?.[id] ?? "");
     
     // 按钮权限
-    if (item.permit_ids) {
-      const obj = item.permit_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const permit_ids_items = item.permit_ids
+      ? Object.entries(item.permit_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.permit_ids = keys.map((key) => obj[key]);
-    } else {
-      item.permit_ids = [ ];
-    }
-    if (item.permit_ids_lbl) {
-      const obj = item.permit_ids_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.permit_ids_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.permit_ids_lbl = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.permit_ids = permit_ids_items.map(([id]) => id) as typeof item.permit_ids;
+    const permit_ids_lbl = item.permit_ids_lbl as unknown as Record<string, string> | undefined;
+    item.permit_ids_lbl = permit_ids_items.map(([id]) => permit_ids_lbl?.[id] ?? "");
     
     // 数据权限
-    if (item.data_permit_ids) {
-      const obj = item.data_permit_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const data_permit_ids_items = item.data_permit_ids
+      ? Object.entries(item.data_permit_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.data_permit_ids = keys.map((key) => obj[key]);
-    } else {
-      item.data_permit_ids = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.data_permit_ids = data_permit_ids_items.map(([id]) => id) as typeof item.data_permit_ids;
     
     // 字段权限
-    if (item.field_permit_ids) {
-      const obj = item.field_permit_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const field_permit_ids_items = item.field_permit_ids
+      ? Object.entries(item.field_permit_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.field_permit_ids = keys.map((key) => obj[key]);
-    } else {
-      item.field_permit_ids = [ ];
-    }
-    if (item.field_permit_ids_lbl) {
-      const obj = item.field_permit_ids_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.field_permit_ids_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.field_permit_ids_lbl = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.field_permit_ids = field_permit_ids_items.map(([id]) => id) as typeof item.field_permit_ids;
+    const field_permit_ids_lbl = item.field_permit_ids_lbl as unknown as Record<string, string> | undefined;
+    item.field_permit_ids_lbl = field_permit_ids_items.map(([id]) => field_permit_ids_lbl?.[id] ?? "");
   }
   
   const [

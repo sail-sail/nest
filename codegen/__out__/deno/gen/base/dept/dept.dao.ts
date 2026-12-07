@@ -232,8 +232,8 @@ async function getFromQuery(
   let fromQuery = `base_dept t
   left join base_dept parent_id_lbl on parent_id_lbl.id=t.parent_id
   left join(select
-  json_objectagg(base_dept_usr.order_by,base_usr.id) usr_ids,
-  json_objectagg(base_dept_usr.order_by,base_usr.lbl) usr_ids_lbl,
+  json_objectagg(base_usr.id,base_dept_usr.order_by) usr_ids,
+  json_objectagg(base_usr.id,base_usr.lbl) usr_ids_lbl,
   base_dept.id dept_id
   from base_dept_usr
   inner join base_usr on base_usr.id=base_dept_usr.usr_id
@@ -577,28 +577,16 @@ export async function findAllDept(
   for (const item of result) {
     
     // 部门负责人
-    if (item.usr_ids) {
-      const obj = item.usr_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const usr_ids_items = item.usr_ids
+      ? Object.entries(item.usr_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.usr_ids = keys.map((key) => obj[key]);
-    } else {
-      item.usr_ids = [ ];
-    }
-    if (item.usr_ids_lbl) {
-      const obj = item.usr_ids_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.usr_ids_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.usr_ids_lbl = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.usr_ids = usr_ids_items.map(([id]) => id) as typeof item.usr_ids;
+    const usr_ids_lbl = item.usr_ids_lbl as unknown as Record<string, string> | undefined;
+    item.usr_ids_lbl = usr_ids_items.map(([id]) => usr_ids_lbl?.[id] ?? "");
   }
   
   const [

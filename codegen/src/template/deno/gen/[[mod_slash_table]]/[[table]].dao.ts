@@ -1364,16 +1364,16 @@ async function getFromQuery(
     if (foreignKey.type === "many2many") {
   #>
   left join(select
-  json_objectagg(<#=many2many.mod#>_<#=many2many.table#>.order_by,<#=foreignKey.mod#>_<#=foreignTable#>.id) <#=column_name#>,<#
+  json_objectagg(<#=foreignKey.mod#>_<#=foreignTable#>.id,<#=many2many.mod#>_<#=many2many.table#>.order_by) <#=column_name#>,<#
     if ((foreignKey.lbl && !modelLabel) || foreignKey.isForceJoinQuery) {
   #>
-  json_objectagg(<#=many2many.mod#>_<#=many2many.table#>.order_by,<#=foreignKey.mod#>_<#=foreignTable#>.<#=foreignKey.lbl#>) <#=column_name#>_lbl,<#
+  json_objectagg(<#=foreignKey.mod#>_<#=foreignTable#>.id,<#=foreignKey.mod#>_<#=foreignTable#>.<#=foreignKey.lbl#>) <#=column_name#>_lbl,<#
     }
   #><#
     for (let j = 0; j < cascade_fields.length; j++) {
       const cascade_field = cascade_fields[j];
   #>
-  json_objectagg(<#=many2many.mod#>_<#=many2many.table#>.order_by,<#=foreignKey.mod#>_<#=foreignTable#>.<#=cascade_field#>) <#=column_name#>_<#=cascade_field#>,<#
+  json_objectagg(<#=foreignKey.mod#>_<#=foreignTable#>.id,<#=foreignKey.mod#>_<#=foreignTable#>.<#=cascade_field#>) <#=column_name#>_<#=cascade_field#>,<#
     }
   #>
   <#=mod#>_<#=table#>.id <#=many2many.column1#>
@@ -2044,46 +2044,25 @@ export async function findAll<#=Table_Up#>(
     #>
     
     // <#=column_comment#>
-    if (item.<#=column_name#>) {
-      const obj = item.<#=column_name#>;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const <#=column_name#>_items = item.<#=column_name#>
+      ? Object.entries(item.<#=column_name#> as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.<#=column_name#> = keys.map((key) => obj[key]);
-    } else {
-      item.<#=column_name#> = [ ];
-    }<#
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.<#=column_name#> = <#=column_name#>_items.map(([id]) => id) as typeof item.<#=column_name#>;<#
       if (foreignKey.lbl && !modelLabel) {
     #>
-    if (item.<#=column_name#>_lbl) {
-      const obj = item.<#=column_name#>_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.<#=column_name#>_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.<#=column_name#>_lbl = [ ];
-    }<#
+    const <#=column_name#>_lbl = item.<#=column_name#>_lbl as unknown as Record<string, string> | undefined;
+    item.<#=column_name#>_lbl = <#=column_name#>_items.map(([id]) => <#=column_name#>_lbl?.[id] ?? "");<#
       }
     #><#
       for (let j = 0; j < cascade_fields.length; j++) {
         const cascade_field = cascade_fields[j];
     #>
-    if (item.<#=column_name#>_<#=cascade_field#>) {
-      const obj = item.<#=column_name#>_<#=cascade_field#>;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.<#=column_name#>_<#=cascade_field#> = keys.map((key) => obj[key]);
-    } else {
-      item.<#=column_name#>_<#=cascade_field#> = [ ];
-    }<#
+    const <#=column_name#>_<#=cascade_field#> = item.<#=column_name#>_<#=cascade_field#> as unknown as Record<string, unknown> | undefined;
+    item.<#=column_name#>_<#=cascade_field#> = <#=column_name#>_items.map(([id]) => <#=column_name#>_<#=cascade_field#>?.[id]) as typeof item.<#=column_name#>_<#=cascade_field#>;<#
       }
     #><#
     }

@@ -270,8 +270,8 @@ async function getFromQuery(
   const is_deleted = search?.is_deleted ?? 0;
   let fromQuery = `base_usr t
   left join(select
-  json_objectagg(base_usr_role.order_by,base_role.id) role_ids,
-  json_objectagg(base_usr_role.order_by,base_role.lbl) role_ids_lbl,
+  json_objectagg(base_role.id,base_usr_role.order_by) role_ids,
+  json_objectagg(base_role.id,base_role.lbl) role_ids_lbl,
   base_usr.id usr_id
   from base_usr_role
   inner join base_role on base_role.id=base_usr_role.role_id
@@ -279,8 +279,8 @@ async function getFromQuery(
   where base_usr_role.is_deleted=${ args.push(is_deleted) }
   group by usr_id) _role on _role.usr_id=t.id
   left join(select
-  json_objectagg(base_usr_dept.order_by,base_dept.id) dept_ids,
-  json_objectagg(base_usr_dept.order_by,base_dept.lbl) dept_ids_lbl,
+  json_objectagg(base_dept.id,base_usr_dept.order_by) dept_ids,
+  json_objectagg(base_dept.id,base_dept.lbl) dept_ids_lbl,
   base_usr.id usr_id
   from base_usr_dept
   inner join base_dept on base_dept.id=base_usr_dept.dept_id
@@ -288,8 +288,8 @@ async function getFromQuery(
   where base_usr_dept.is_deleted=${ args.push(is_deleted) }
   group by usr_id) _dept on _dept.usr_id=t.id
   left join(select
-  json_objectagg(base_usr_org.order_by,base_org.id) org_ids,
-  json_objectagg(base_usr_org.order_by,base_org.lbl) org_ids_lbl,
+  json_objectagg(base_org.id,base_usr_org.order_by) org_ids,
+  json_objectagg(base_org.id,base_org.lbl) org_ids_lbl,
   base_usr.id usr_id
   from base_usr_org
   inner join base_org on base_org.id=base_usr_org.org_id
@@ -737,76 +737,40 @@ export async function findAllUsr(
   for (const item of result) {
     
     // 所属角色
-    if (item.role_ids) {
-      const obj = item.role_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const role_ids_items = item.role_ids
+      ? Object.entries(item.role_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.role_ids = keys.map((key) => obj[key]);
-    } else {
-      item.role_ids = [ ];
-    }
-    if (item.role_ids_lbl) {
-      const obj = item.role_ids_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.role_ids_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.role_ids_lbl = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.role_ids = role_ids_items.map(([id]) => id) as typeof item.role_ids;
+    const role_ids_lbl = item.role_ids_lbl as unknown as Record<string, string> | undefined;
+    item.role_ids_lbl = role_ids_items.map(([id]) => role_ids_lbl?.[id] ?? "");
     
     // 所属部门
-    if (item.dept_ids) {
-      const obj = item.dept_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const dept_ids_items = item.dept_ids
+      ? Object.entries(item.dept_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.dept_ids = keys.map((key) => obj[key]);
-    } else {
-      item.dept_ids = [ ];
-    }
-    if (item.dept_ids_lbl) {
-      const obj = item.dept_ids_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.dept_ids_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.dept_ids_lbl = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.dept_ids = dept_ids_items.map(([id]) => id) as typeof item.dept_ids;
+    const dept_ids_lbl = item.dept_ids_lbl as unknown as Record<string, string> | undefined;
+    item.dept_ids_lbl = dept_ids_items.map(([id]) => dept_ids_lbl?.[id] ?? "");
     
     // 所属组织
-    if (item.org_ids) {
-      const obj = item.org_ids;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
+    const org_ids_items = item.org_ids
+      ? Object.entries(item.org_ids as unknown as Record<string, unknown>)
         .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.org_ids = keys.map((key) => obj[key]);
-    } else {
-      item.org_ids = [ ];
-    }
-    if (item.org_ids_lbl) {
-      const obj = item.org_ids_lbl;
-      const keys = Object.keys(obj)
-        .map((key) => Number(key))
-        .sort((a, b) => {
-          return a - b ? 1 : -1;
-        });
-      item.org_ids_lbl = keys.map((key) => obj[key]);
-    } else {
-      item.org_ids_lbl = [ ];
-    }
+          return Number(a[1]) - Number(b[1])
+            || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+        })
+      : [ ];
+    item.org_ids = org_ids_items.map(([id]) => id) as typeof item.org_ids;
+    const org_ids_lbl = item.org_ids_lbl as unknown as Record<string, string> | undefined;
+    item.org_ids_lbl = org_ids_items.map(([id]) => org_ids_lbl?.[id] ?? "");
   }
   
   const [
