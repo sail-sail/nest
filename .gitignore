@@ -77,3 +77,5 @@ tauri/src-tauri/Cargo.lock
 
 **/__pycache__/**
 **/tests/**
+
+connector/.env
