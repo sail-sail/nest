@@ -25,7 +25,7 @@ rustflags = [
   "-C",
   "link-arg=stack-size=8388608",
   "-C",
-  "target-cpu=x86-64-v4",
+  "target-cpu=x86-64-v3",
 ]
 
 [target.x86_64-pc-windows-msvc]
