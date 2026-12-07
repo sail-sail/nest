@@ -1055,48 +1055,31 @@ impl FromRow<'_, MySqlRow> for <#=tableUP#>Model {
       } else if (foreignKey && foreignKey.multiple && !isVirtual) {
     #>
     // <#=column_comment#>
-    let <#=column_name_rust#>: Option<sqlx::types::Json<HashMap<&str, <#=foreignTable_Up#>Id>>> = row.try_get("<#=column_name#>")?;
-    let <#=column_name_rust#> = <#=column_name#>.unwrap_or_default().0;
+    let <#=column_name_rust#>: Option<sqlx::types::Json<HashMap<<#=foreignTable_Up#>Id, u32>>> = row.try_get("<#=column_name#>")?;
+    let <#=column_name_rust#> = <#=column_name_rust#>.unwrap_or_default().0;
     let <#=column_name_rust#> = {
-      let mut keys: Vec<u32> = <#=column_name_rust#>.keys()
-        .map(|x| 
-          x.parse::<u32>().unwrap_or_default()
-        )
-        .collect();
-      keys.sort();
-      keys.into_iter()
-        .map(|x| 
-          <#=column_name_rust#>.get(x.to_string().as_str())
-            .unwrap_or(&<#=foreignTable_Up#>Id::default())
-            .to_owned()
+      let mut items: Vec<(&<#=foreignTable_Up#>Id, &u32)> = <#=column_name_rust#>.iter().collect();
+      items.sort_by(|a, b| {
+        a.1.cmp(b.1)
+          .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+      });
+      items.into_iter()
+        .map(|(id, _)| 
+          *id
         )
         .collect::<Vec<<#=foreignTable_Up#>Id>>()
     };<#
       if (hasModelLabel && !column.modelLabel) {
     #>
-    let <#=column_name#>_lbl: Option<sqlx::types::Json<HashMap<String, String>>> = row.try_get("<#=column_name#>_lbl")?;
+    let <#=column_name#>_lbl: Option<sqlx::types::Json<HashMap<<#=foreignTable_Up#>Id, String>>> = row.try_get("<#=column_name#>_lbl")?;
     let <#=column_name#>_lbl = <#=column_name#>_lbl.unwrap_or_default().0;
-    let <#=column_name#>_lbl = {
-      let mut keys: Vec<u32> = <#=column_name#>_lbl.keys()
-        .map(|x| 
-          x.parse::<u32>()
-            .map_err(|_| sqlx::Error::Decode(
-              Box::new(sqlx::error::Error::Protocol(
-                "<#=column_name#>_lbl order_by Invalid u32".to_string()
-              ))
-            ))
-        )
-        .collect::<Result<_, _>>()?;
-      keys.sort();
-      keys
-        .into_iter()
-        .map(|x| 
-          <#=column_name#>_lbl.get(x.to_string().as_str())
-            .map(|x| x.to_string())
-            .unwrap_or_default()
-        )
-        .collect::<Vec<String>>()
-    };<#
+    let <#=column_name#>_lbl = <#=column_name_rust#>.iter()
+      .map(|id| 
+        <#=column_name#>_lbl.get(id)
+          .cloned()
+          .unwrap_or_default()
+      )
+      .collect::<Vec<String>>();<#
       } else if (hasModelLabel) {
     #>
     let <#=modelLabel#>: Option<&str> = row.try_get("<#=modelLabel#>")?;
@@ -1151,29 +1134,16 @@ impl FromRow<'_, MySqlRow> for <#=tableUP#>Model {
         }
     #>
     // <#=column_comment#><#=cascade_field_column.COLUMN_COMMENT#>
-    let <#=column_name#>_<#=cascade_field#>: Option<sqlx::types::Json<HashMap<&str, <#=_data_type#>>>> = row.try_get("<#=column_name#>_<#=cascade_field#>")?;
+    let <#=column_name#>_<#=cascade_field#>: Option<sqlx::types::Json<HashMap<<#=foreignTable_Up#>Id, <#=_data_type#>>>> = row.try_get("<#=column_name#>_<#=cascade_field#>")?;
     let <#=column_name#>_<#=cascade_field#> = <#=column_name#>_<#=cascade_field#>.unwrap_or_default().0;
-    let <#=column_name#>_<#=cascade_field#> = {
-      let mut keys: Vec<u32> = <#=column_name#>_<#=cascade_field#>.keys()
-        .map(|x| 
-          x.parse::<u32>()
-            .map_err(|_| sqlx::Error::Decode(
-              Box::new(sqlx::error::Error::Protocol(
-                "<#=column_name#>_<#=cascade_field#> order_by Invalid u32".to_string()
-              ))
-            ))
-        )
-        .collect::<Result<_, _>>()?;
-      keys.sort();
-      keys
-        .into_iter()
-        .map(|x| 
-          <#=column_name#>_<#=cascade_field#>
-            .get(x.to_string())
-            .unwrap_or_default()
-        )
-        .collect::<Vec<<#=_data_type#>>>()
-    };<#
+    let <#=column_name#>_<#=cascade_field#> = <#=column_name_rust#>.iter()
+      .map(|id| 
+        <#=column_name#>_<#=cascade_field#>
+          .get(id)
+          .cloned()
+          .unwrap_or_default()
+      )
+      .collect::<Vec<<#=_data_type#>>>();<#
       }
     #><#
       } else if (foreignKey && foreignKey.multiple && isVirtual) {

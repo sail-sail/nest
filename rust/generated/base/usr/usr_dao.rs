@@ -779,20 +779,20 @@ fn get_from_query(
     .unwrap_or(0);
   
   let from_query = r#"base_usr t
-  left join (select json_objectagg(base_usr_role.order_by,base_role.id) role_ids,
-  json_objectagg(base_usr_role.order_by,base_role.lbl) role_ids_lbl,
+  left join (select json_objectagg(base_role.id,base_usr_role.order_by) role_ids,
+  json_objectagg(base_role.id,base_role.lbl) role_ids_lbl,
   base_usr.id usr_id from base_usr_role
   inner join base_role on base_role.id=base_usr_role.role_id
   inner join base_usr on base_usr.id=base_usr_role.usr_id where base_usr_role.is_deleted=?
   group by usr_id) _role on _role.usr_id=t.id
-  left join (select json_objectagg(base_usr_dept.order_by,base_dept.id) dept_ids,
-  json_objectagg(base_usr_dept.order_by,base_dept.lbl) dept_ids_lbl,
+  left join (select json_objectagg(base_dept.id,base_usr_dept.order_by) dept_ids,
+  json_objectagg(base_dept.id,base_dept.lbl) dept_ids_lbl,
   base_usr.id usr_id from base_usr_dept
   inner join base_dept on base_dept.id=base_usr_dept.dept_id
   inner join base_usr on base_usr.id=base_usr_dept.usr_id where base_usr_dept.is_deleted=?
   group by usr_id) _dept on _dept.usr_id=t.id
-  left join (select json_objectagg(base_usr_org.order_by,base_org.id) org_ids,
-  json_objectagg(base_usr_org.order_by,base_org.lbl) org_ids_lbl,
+  left join (select json_objectagg(base_org.id,base_usr_org.order_by) org_ids,
+  json_objectagg(base_org.id,base_org.lbl) org_ids_lbl,
   base_usr.id usr_id from base_usr_org
   inner join base_org on base_org.id=base_usr_org.org_id
   inner join base_usr on base_usr.id=base_usr_org.usr_id where base_usr_org.is_deleted=?
