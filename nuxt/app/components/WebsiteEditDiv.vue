@@ -4,7 +4,7 @@
   :class="{
     'website-editable-block--editing': isEditing,
   }"
-  @contextmenu.prevent="openContextMenu"
+  @contextmenu="openContextMenu"
 >
   <slot
     :val="resolvedVal"
