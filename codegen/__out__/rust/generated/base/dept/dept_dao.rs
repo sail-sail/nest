@@ -580,8 +580,8 @@ fn get_from_query(
   
   let from_query = r#"base_dept t
   left join base_dept parent_id_lbl on parent_id_lbl.id=t.parent_id
-  left join (select json_objectagg(base_dept_usr.order_by,base_usr.id) usr_ids,
-  json_objectagg(base_dept_usr.order_by,base_usr.lbl) usr_ids_lbl,
+  left join (select json_objectagg(base_usr.id,base_dept_usr.order_by) usr_ids,
+  json_objectagg(base_usr.id,base_usr.lbl) usr_ids_lbl,
   base_dept.id dept_id from base_dept_usr
   inner join base_usr on base_usr.id=base_dept_usr.usr_id
   inner join base_dept on base_dept.id=base_dept_usr.dept_id where base_dept_usr.is_deleted=?

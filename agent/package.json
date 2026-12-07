@@ -10,7 +10,8 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "build": "node scripts/build.mjs",
-    "build-prod": "node scripts/build.mjs",
+    "build-prod": "node scripts/build.mjs && node scripts/publish-prod.mjs",
+    "publish-prod": "node scripts/publish-prod.mjs",
     "start:prod": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "smoke:context": "tsx scripts/smoke-context.ts",
@@ -29,7 +30,14 @@
   },
   "devDependencies": {
     "@types/node": "26.6.11",
+    "ssh2-promise": "1.0.3",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
+  },
+  "allowScripts": {
+    "@deepseek-ai/dsh-subprocess-local@0.2.2-rc.5": true,
+    "koffi@3.1.1": true,
+    "node-pty@1.2.0-beta.15": true,
+    "protobufjs@7.6.6": true
   }
 }

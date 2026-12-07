@@ -632,14 +632,14 @@ fn get_from_query(
     .unwrap_or(0);
   
   let from_query = r#"base_tenant t
-  left join (select json_objectagg(base_tenant_domain.order_by,base_domain.id) domain_ids,
-  json_objectagg(base_tenant_domain.order_by,base_domain.lbl) domain_ids_lbl,
+  left join (select json_objectagg(base_domain.id,base_tenant_domain.order_by) domain_ids,
+  json_objectagg(base_domain.id,base_domain.lbl) domain_ids_lbl,
   base_tenant.id tenant_id from base_tenant_domain
   inner join base_domain on base_domain.id=base_tenant_domain.domain_id
   inner join base_tenant on base_tenant.id=base_tenant_domain.tenant_id where base_tenant_domain.is_deleted=?
   group by tenant_id) _domain on _domain.tenant_id=t.id
-  left join (select json_objectagg(base_tenant_menu.order_by,base_menu.id) menu_ids,
-  json_objectagg(base_tenant_menu.order_by,base_menu.lbl) menu_ids_lbl,
+  left join (select json_objectagg(base_menu.id,base_tenant_menu.order_by) menu_ids,
+  json_objectagg(base_menu.id,base_menu.lbl) menu_ids_lbl,
   base_tenant.id tenant_id from base_tenant_menu
   inner join base_menu on base_menu.id=base_tenant_menu.menu_id
   inner join base_tenant on base_tenant.id=base_tenant_menu.tenant_id where base_tenant_menu.is_deleted=?

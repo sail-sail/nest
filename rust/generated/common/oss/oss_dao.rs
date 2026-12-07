@@ -17,6 +17,25 @@ pub struct StatObject {
   pub tenant_id: Option<String>,
 }
 
+/// 归一化 OSS 对象名
+///
+/// 历史短 ID 由标准 Base64 生成, 可能带 `//`; MinIO 会把这种对象名判为非法
+/// (`XMinioInvalidObjectName`)。这里折叠连续的 `/` 并去掉首尾 `/`,
+/// 含单个 `/` 的历史对象名折叠后保持不变, 不影响已上传的文件。
+fn normalize_object_key(path: &str) -> String {
+  let mut key = String::with_capacity(path.len());
+  for segment in path.split('/') {
+    if segment.is_empty() {
+      continue;
+    }
+    if !key.is_empty() {
+      key.push('/');
+    }
+    key.push_str(segment);
+  }
+  key
+}
+
 #[allow(dead_code)]
 pub async fn init() -> Result<()> {
   create_bucket(new_bucket()?).await?;
@@ -102,7 +121,11 @@ pub async fn put_object<S: AsRef<str>>(
   if let Some(id) = id {
     bucket.add_header("x-amz-meta-id", urlencoding::encode(id).as_ref());
   }
-  let res: ResponseData = bucket.put_object_with_content_type(path.as_ref(), content, content_type).await?;
+  let path = normalize_object_key(path.as_ref());
+  if path.is_empty() {
+    return Err(eyre!("oss object key is empty"));
+  }
+  let res: ResponseData = bucket.put_object_with_content_type(&path, content, content_type).await?;
   if res.status_code() == 404 {
     return Err(eyre!("oss bucket not found, please check .env oss_bucket"))
   }
@@ -122,7 +145,11 @@ pub async fn head_object(
   path: &str,
 ) -> Result<Option<StatObject>> {
   let bucket = new_bucket()?;
-  let res = bucket.head_object(path).await;
+  let path = normalize_object_key(path);
+  if path.is_empty() {
+    return Ok(None);
+  }
+  let res = bucket.head_object(&path).await;
   let res = match res {
     Ok((res, code)) => {
       if code == 404 {
@@ -193,7 +220,11 @@ pub async fn get_object(
   path: &str,
 ) -> Result<Option<ResponseData>> {
   let bucket = new_bucket()?;
-  let res: ResponseData = bucket.get_object(path).await?;
+  let path = normalize_object_key(path);
+  if path.is_empty() {
+    return Ok(None);
+  }
+  let res: ResponseData = bucket.get_object(&path).await?;
   if res.status_code() == 404 {
     return Ok(None);
   }
@@ -214,7 +245,11 @@ pub async fn get_object_stream(
   path: &str,
 ) -> Result<Option<ResponseDataStream>> {
   let bucket = new_bucket()?;
-  let res: ResponseDataStream = bucket.get_object_stream(path).await?;
+  let path = normalize_object_key(path);
+  if path.is_empty() {
+    return Ok(None);
+  }
+  let res: ResponseDataStream = bucket.get_object_stream(&path).await?;
   if res.status_code == 404 {
     return Ok(None);
   }
@@ -237,14 +272,36 @@ pub async fn delete_object(
     "{req_id} oss_dao.delete_object: {path}",
     req_id = crate::common::context::get_req_id(),
   );
+  let path = normalize_object_key(path);
   if path.is_empty() {
     return Ok(false);
   }
-  let head = head_object(path).await?;
+  let head = head_object(&path).await?;
   if head.is_none() {
     return Ok(false);
   }
   let bucket = new_bucket()?;
-  bucket.delete_object(path).await?;
+  bucket.delete_object(&path).await?;
   Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::normalize_object_key;
+
+  #[test]
+  fn normalize_object_key_collapses_slashes() {
+    // 历史短 ID 可能是标准 Base64, 带连续斜杠
+    assert_eq!(
+      normalize_object_key("Aal//WdOdmG3D25qa5SANw"),
+      "Aal/WdOdmG3D25qa5SANw",
+    );
+    // 含单个斜杠的 key 保持不变, 不影响已上传的文件
+    assert_eq!(
+      normalize_object_key("Aal/WdOdmG3D25qa5SANw"),
+      "Aal/WdOdmG3D25qa5SANw",
+    );
+    assert_eq!(normalize_object_key("/a///b/"), "a/b");
+    assert_eq!(normalize_object_key("/"), "");
+  }
 }

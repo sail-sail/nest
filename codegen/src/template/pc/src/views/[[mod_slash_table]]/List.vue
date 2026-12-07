@@ -925,7 +925,7 @@ if (searchByKeyword) {
             un-w="full"
             un-gap="x-1"
             class="searchform_number_range"
-            :set="search.<#=column_name#> = search.<#=column_name#> ?? [ ]"
+            :set="search.<#=column_name#> = search.<#=column_name#> ?? [ null, null ]"
           >
             <CustomInputNumber
               un-flex="[1_0_0]"
@@ -940,7 +940,7 @@ if (searchByKeyword) {
               }
               #>
               @change="() => {
-                search.<#=column_name#> = search.<#=column_name#> ?? [ ];
+                search.<#=column_name#> = search.<#=column_name#> ?? [ null, null ];
                 if (search.<#=column_name#>[1] == null) {
                   search.<#=column_name#>[1] = search.<#=column_name#>[0];
                 }
@@ -959,7 +959,7 @@ if (searchByKeyword) {
               }
               #>
               @change="() => {
-                search.<#=column_name#> = search.<#=column_name#> ?? [ ];
+                search.<#=column_name#> = search.<#=column_name#> ?? [ null, null ];
                 if (search.<#=column_name#>[0] == null) {
                   search.<#=column_name#>[0] = search.<#=column_name#>[1];
                 }
@@ -4309,17 +4309,22 @@ async function dataGrid(
   isCount = false,
   opt?: GqlOpt,
 ) {
-  clearDirty();<#
+  clearDirty();
+  const search = getDataSearch();<#
   for (const searchIntColumn of searchIntColumns) {
   #>
   
   // <#=searchIntColumn.COLUMN_COMMENT#>
   if (search.<#=searchIntColumn.COLUMN_NAME#>) {
-    search.<#=searchIntColumn.COLUMN_NAME#> = search.<#=searchIntColumn.COLUMN_NAME#>.filter((item) => item != null);
+    const [ <#=searchIntColumn.COLUMN_NAME#>_min, <#=searchIntColumn.COLUMN_NAME#>_max ] = search.<#=searchIntColumn.COLUMN_NAME#>;
+    search.<#=searchIntColumn.COLUMN_NAME#> = (
+      <#=searchIntColumn.COLUMN_NAME#>_min == null && <#=searchIntColumn.COLUMN_NAME#>_max == null
+        ? undefined
+        : [ <#=searchIntColumn.COLUMN_NAME#>_min ?? null, <#=searchIntColumn.COLUMN_NAME#>_max ?? null ]
+    );
   }<#
   }
   #>
-  const search = getDataSearch();
   if (isCount) {
     await Promise.all([
       useFindAll(search, opt),

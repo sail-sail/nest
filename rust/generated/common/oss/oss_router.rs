@@ -328,7 +328,7 @@ async fn _download(
     None => return Response::builder().status(StatusCode::NOT_FOUND).finish(),
   };
   use futures::StreamExt;
-  let byte_stream = content.bytes.map(|result| {
+  let byte_stream = content.map(|result| {
     result.map_err(|err| std::io::Error::other(err.to_string()))
   });
   response.body(poem::Body::from_bytes_stream(byte_stream))
@@ -529,7 +529,7 @@ async fn _img(
     };
     
     use futures::StreamExt;
-    let byte_stream = content.bytes.map(|result| {
+    let byte_stream = content.map(|result| {
       result.map_err(|err| std::io::Error::other(err.to_string()))
     });
     return response.body(poem::Body::from_bytes_stream(byte_stream));
@@ -592,7 +592,7 @@ async fn _img(
     };
     
     use futures::StreamExt;
-    let byte_stream = content.bytes.map(|result| {
+    let byte_stream = content.map(|result| {
       result.map_err(|err| std::io::Error::other(err.to_string()))
     });
     

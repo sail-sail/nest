@@ -2281,7 +2281,10 @@ pub fn get_order_by_query(
 }
 
 fn encode_short_bytes(bytes: &[u8]) -> [u8; 22] {
-  let encoded = general_purpose::STANDARD_NO_PAD.encode(bytes);
+  // 短 ID 会直接当作 OSS 对象名, 也常出现在 URL 查询串里, 所以必须用 URL-safe 字母表:
+  // 标准 Base64 的 '/' 会被 OSS 当成目录分隔符, 出现 '//' 时 MinIO 报 XMinioInvalidObjectName;
+  // '+' 在查询串里会被解码成空格
+  let encoded = general_purpose::URL_SAFE_NO_PAD.encode(bytes);
   let mut arr: [u8; 22] = [0u8; 22];
   let encoded_bytes = encoded.as_bytes();
   let len = encoded_bytes.len().min(arr.len());
@@ -2418,6 +2421,16 @@ mod tests {
 
     let hashed = to_short_uuid(b"hello");
     assert_eq!(hashed.len(), 22);
+  }
+
+  #[test]
+  fn short_uuid_is_url_safe() {
+    // 16 字节全是 0xff 时, 标准 Base64 会编出 20 个 '/' + "ww", 能稳定覆盖到非法字符
+    let id = encode_short_bytes(&[0xffu8; 16]);
+    let id = std::str::from_utf8(&id).unwrap();
+    assert!(!id.contains('/'));
+    assert!(!id.contains('+'));
+    assert_eq!(id.len(), 22);
   }
 
   #[test]

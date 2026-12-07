@@ -1877,6 +1877,8 @@ export default defineConfig({
         search: true,
         foreignKey: {
           lbl: "content",
+          selectType: "selectInput",
+          isSearchBySelectInput: true,
         },
       },
       {
@@ -1889,6 +1891,8 @@ export default defineConfig({
           table: "usr",
           column: "id",
           lbl: "lbl",
+          selectType: "selectInput",
+          isSearchBySelectInput: true,
         },
       },
       {

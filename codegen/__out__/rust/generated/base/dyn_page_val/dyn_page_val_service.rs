@@ -14,7 +14,7 @@ use crate::common::context::{
   get_auth_org_id,
 };
 
-use crate::common::gql::model::{PageInput, SortInput};
+use crate::common::gql::model::{PageInput, SortInput, UniqueType};
 
 use crate::base::tenant::tenant_model::TenantId;
 
@@ -220,10 +220,17 @@ pub async fn creates_dyn_page_val(
   options: Option<Options>,
 ) -> Result<Vec<DynPageValId>> {
   
+  // unique_type=update 时, 唯一键命中已有记录走的是修改, 未传入的字段(None)表示不修改,
+  // 不能再按新增校验必填, 否则只更新部分字段的导入会失败
+  let validate_mode = match Options::from(options).get_unique_type() {
+    Some(UniqueType::Update) => ValidateMode::Update,
+    _ => ValidateMode::Create,
+  };
+  
   for dyn_page_val_input in dyn_page_val_inputs.iter() {
     dyn_page_val_dao::validate_dyn_page_val(
       dyn_page_val_input,
-      ValidateMode::Create,
+      validate_mode,
     )?;
   }
   

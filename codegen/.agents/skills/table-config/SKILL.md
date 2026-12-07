@@ -43,6 +43,7 @@ description: 表字段配置规范。生成或修改 {mod}.ts 时必须读取
 
 6. `opts`、`columns` 必须多行；每个表块上方写 `// 中文表名`，与 SQL 的 `-- 中文表名` 对应。
 7. 不熟悉的属性先查 `config.ts` 或仓库同类表，不要猜属性名。
+8. `version` 不要写进 `columns`：表里有 `version` 列时，codegen 自动启用 `opts.hasVersion`（乐观锁）和 `isRealData`，模型模板会单独生成这个字段；再声明一次会重复生成。
 
 ## 可省略的字段属性
 
@@ -72,6 +73,7 @@ description: 表字段配置规范。生成或修改 {mod}.ts 时必须读取
 | 字典字段的 `foreignKey` | SQL 注释已有 `dict:` / `dictbiz:` 时自动识别 |
 | `opts.defaultSort` | 按 `autoCode`、`order_by`、`create_time` 自动推断 |
 | `opts.isUniApi` | `isUniPage` 已包含 Uni API 能力，不重复写 |
+| `version` 字段 | 由 `hasVersion` 自动生成，不要写进 `columns` |
 
 ## 排序
 

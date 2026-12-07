@@ -20,10 +20,10 @@ use base64::{engine::general_purpose, Engine};
 use crate::common::exceptions::service_exception::ServiceException;
 
 static JWT_ENCODING_KEY: LazyLock<EncodingKey> =
-  LazyLock::new(|| EncodingKey::from_secret(SECRET_KEY.as_bytes()));
+  LazyLock::new(|| EncodingKey::from_secret(SECRET_KEY.as_bytes()).expect("server_secret_key 不能为空"));
 
 static JWT_DECODING_KEY: LazyLock<DecodingKey> =
-  LazyLock::new(|| DecodingKey::from_secret(SECRET_KEY.as_bytes()));
+  LazyLock::new(|| DecodingKey::from_secret(SECRET_KEY.as_bytes()).expect("server_secret_key 不能为空"));
 
 static JWT_VALIDATION: LazyLock<Validation> = LazyLock::new(|| {
   let mut validation = Validation::new(Algorithm::HS256);
@@ -124,10 +124,12 @@ mod test {
   
   #[test]
   fn test_jwt() {
-    let encoding_key = EncodingKey::from_secret(b"38e52379-9e94-467c-8e63-17ad318fc845");
-    let decoding_key = DecodingKey::from_secret(b"38e52379-9e94-467c-8e63-17ad318fc845");
-    let mut validation = Validation::default();
-    validation.validate_exp = false;
+    let encoding_key = EncodingKey::from_secret(b"38e52379-9e94-467c-8e63-17ad318fc845").unwrap();
+    let decoding_key = DecodingKey::from_secret(b"38e52379-9e94-467c-8e63-17ad318fc845").unwrap();
+    let validation = Validation {
+      validate_exp: false,
+      ..Default::default()
+    };
 
     // let token: &str = "eyJhbGciOiJIUzI1NiJ9.eyJpZCI6IjlMbW5xaExJVHpLc2tGTy9sY1hScUEiLCJkZXB0X2lkIjoiUi9WSFcwa3pSeEs5dEc4bUlITWRiUSIsImxhbmciOiJ6aC1jbiIsImV4cCI6MTY4MDYyNTA5N30.BDbu_mJXsECJnnRiOmf10fEniE8RZ0E_77lZYXL5X8Q";
     let token2 = encode(
@@ -152,8 +154,10 @@ mod test {
 
   #[test]
   fn test_lowercase_bearer_scheme() {
-    let mut auth_model = AuthModel::default();
-    auth_model.exp = 2_000_000_000;
+    let auth_model = AuthModel {
+      exp: 2_000_000_000,
+      ..Default::default()
+    };
 
     let token = get_token_by_auth_model(&auth_model).unwrap();
     let round_trip = get_auth_model_by_token(format!("bearer {token}")).unwrap();

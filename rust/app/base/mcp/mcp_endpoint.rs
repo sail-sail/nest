@@ -1067,46 +1067,6 @@ async fn send_rest_request(
   }).await.map_err(|err| err.to_string())?
 }
 
-#[cfg(test)]
-mod tests {
-  use std::time::Duration;
-
-  use super::*;
-
-  #[poem::handler]
-  async fn ping() -> &'static str {
-    "pong"
-  }
-
-  /// 服务跑在 current_thread runtime 上, 这里固化自调用不会死锁的行为
-  #[tokio::test(flavor = "current_thread")]
-  async fn rest_call_self_request_on_current_thread_runtime() {
-    // 先占一个空闲端口, 再交给 poem 绑定
-    let port = {
-      let temp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-      temp.local_addr().unwrap().port()
-    };
-    let listener = poem::listener::TcpListener::bind(("127.0.0.1", port));
-
-    let app = poem::Route::new().at("/ping", poem::get(ping));
-    tokio::spawn(async move {
-      poem::Server::new(listener).run(app).await.ok();
-    });
-    tokio::time::sleep(Duration::from_millis(200)).await;
-
-    let response = send_rest_request(
-      reqwest::Method::GET,
-      format!("http://127.0.0.1:{port}/ping"),
-      "test-token".to_owned(),
-      None,
-      None,
-    ).await.unwrap();
-
-    assert_eq!(response.status, 200);
-    assert_eq!(response.body, "pong");
-  }
-}
-
 fn truncate_text(
   text: String,
   max_chars: usize,
@@ -1595,4 +1555,44 @@ fn header_map_to_json(
     }
   }
   Value::Object(ret)
+}
+
+#[cfg(test)]
+mod tests {
+  use std::time::Duration;
+
+  use super::*;
+
+  #[poem::handler]
+  async fn ping() -> &'static str {
+    "pong"
+  }
+
+  /// 服务跑在 current_thread runtime 上, 这里固化自调用不会死锁的行为
+  #[tokio::test(flavor = "current_thread")]
+  async fn rest_call_self_request_on_current_thread_runtime() {
+    // 先占一个空闲端口, 再交给 poem 绑定
+    let port = {
+      let temp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+      temp.local_addr().unwrap().port()
+    };
+    let listener = poem::listener::TcpListener::bind(("127.0.0.1", port));
+
+    let app = poem::Route::new().at("/ping", poem::get(ping));
+    tokio::spawn(async move {
+      poem::Server::new(listener).run(app).await.ok();
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let response = send_rest_request(
+      reqwest::Method::GET,
+      format!("http://127.0.0.1:{port}/ping"),
+      "test-token".to_owned(),
+      None,
+      None,
+    ).await.unwrap();
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body, "pong");
+  }
 }
