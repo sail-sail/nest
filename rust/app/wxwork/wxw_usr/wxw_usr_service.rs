@@ -419,6 +419,7 @@ pub async fn wxw_login_by_code(
     id: usr_model.id,
     tenant_id,
     org_id: org_id.into(),
+    lbl: Some(usr_model.lbl.clone()),
     lang: Some(lang.clone()),
     exp,
     ..Default::default()
