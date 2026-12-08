@@ -78,6 +78,67 @@
 5. 再用 `graphql_execute` 调试业务接口
 6. 附件相关场景再调用 `oss_*`
 
+## MCP Apps（widget 渲染）
+
+`/mcp` 已开启 `resources` 能力，`graphql_execute` 上挂了 widget。支持
+[`io.modelcontextprotocol/ui`](https://github.com/modelcontextprotocol/ext-apps) 扩展的 host
+（WorkBuddy 桌面端 / WorkBuddy Code 的 Web UI、IDE 插件）会在工具调用气泡里把查询结果渲染成
+可筛选、可排序的表格；终端和 print 模式不渲染，工具照常返回文本。
+
+- UI 资源: `ui://rust/graphql-result`，`resources/read` 返回 `text/html;profile=mcp-app`
+- 工具元数据: `tools/list` 里 `graphql_execute` 带 `_meta.ui.resourceUri`，工具结果的 `_meta` 再带一份
+- 数据面不变: widget 读 `CallToolResult.structuredContent`，`content` 文本仍然是给模型看的兜底，不新增业务接口
+- widget 运行时: `GET /mcp/ui/ext-apps.js`，源码是 npm 包 `@modelcontextprotocol/ext-apps@1.7.5` 的
+  `app-with-deps` 浏览器包（只裁掉末尾 `sourceMappingURL`）。升级时替换 `ui/ext-apps-1.7.5.mjs`，
+  同步改 `mcp_apps.rs` 的 `include_str!`
+
+关键约束:
+
+- widget HTML 里加载运行时用的是**绝对地址**，iframe 是异源的，相对路径指向 host 的沙箱代理而不是本服务。
+  地址和 `_meta.ui.csp.resourceDomains` 都取自本次请求推导出的对外基地址
+- 所以反代部署**必须**配 `mcp_public_base_url`，否则会拼出 `http://127.0.0.1:4001/...` 这种浏览器打不开的地址，
+  widget 会直接显示"运行时加载失败"
+- `/mcp/ui/ext-apps.js` 允许匿名 GET（跨域模块加载要求 `Access-Control-Allow-Origin: *`），只提供公开的前端运行时，不含租户数据
+- `resources/read` 仍然要求带 authorization，避免 widget 源码被匿名抓取
+
+新增 widget: 在 `mcp_apps.rs` 的 `tool_resource_uri` 里加「工具名 → 资源 URI」，HTML 放 `ui/`，
+`read_ui_resource` 里加一条分支即可；工具定义和结果的 `_meta` 会自动带上。
+
+### 接到 pc 的 Vue 入口（试验中）
+
+`ui/graphql_result.html` 是零依赖的内置实现；配了 `mcp_widget_entry` 就换成「外壳 + 前端入口」：
+外壳（`ui/widget_loader.html`）只负责 ext-apps 协议，画面交给 pc 里构建出来的 Vue 模块。
+
+```dotenv
+# 绝对地址，或相对路径（会按对外基地址补全）
+mcp_widget_entry = "http://localhost:4000/src/widget/main.ts"
+```
+
+pc 端契约（`pc/src/widget/main.ts`）：
+
+```ts
+export function mountWidget(context: {
+  el: HTMLElement;
+  origin: string;
+  // 反向调用同一个 server 的工具；host 可能弹授权框，也可能直接放行
+  callTool: (name: string, args?: Record<string, unknown>) => Promise<unknown>;
+}): {
+  render: (result: unknown) => void;   // host 推来的 CallToolResult
+  setTheme: (theme?: string) => void;  // host 主题
+};
+```
+
+`callTool` 在外壳里实现为 `app.callServerTool({ name, arguments })`（注意入参是对象，不是裸工具名）。
+桌面端实测**不会**每次都弹授权框，但组件仍要处理 `isError` 和异常两种拒绝形态。
+
+- 入口模块由浏览器从**入口自己的 origin** 加载（不是本服务），所以跨域必须放开：
+  pc 的 `vite.config.mts` 已有 `server.cors: true`，nginx 上线时要给 `/widget/*` 加 `Access-Control-Allow-Origin`
+- CSP 的 `resourceDomains` 会自动带上入口 origin（同源的 `ws://` / `wss://` 也一并放行，否则 dev 模式 HMR 会刷错）
+- 本地两种接法：① 直连 `http://localhost:4001/mcp`，入口指 `http://localhost:4000/...`（跨域，已验证可行）；
+  ② 走 vite 代理 `http://localhost:4000/mcp`（`/mcp` 已代理到 4001），入口同源，最省事
+- 生产环境入口要指向**构建产物**（静态文件），不要指 dev server
+- 注意 iframe 的文档 origin 是 host 的沙箱代理，入口必须是绝对地址；也别指望在 widget 里用 pc 的路由或登录态
+
 ## token 存储配置
 
 通过 `.env` 配置 `mcp_token_type`:
@@ -149,7 +210,7 @@ agent 调 `/mcp` 用的是进程间地址（服务器上通常就是 `http://127
 因此**只要有 agent 接入，就必须显式配置**：
 
 ```dotenv
-mcp_public_base_url = "https://pms.ejsexcel.com"
+mcp_public_base_url = "https://mcp.example.com"
 ```
 
 说明:
@@ -165,6 +226,7 @@ mcp_public_base_url = "https://pms.ejsexcel.com"
 - 当前 OAuth client 注册、token、session 没有做多实例并发协调之外的额外治理策略
 - 当前 `mcp_oss_download_url` / `mcp_oss_image_url` 返回的是底层业务 JWT 链接，因为附件和图片接口本身仍走现有业务鉴权
 - 当前只做了 OAuth 公开客户端模式，没有实现 client secret 模式
+- MCP Apps 目前只有一个 widget（`graphql_execute` 结果表格），只做展示，没有反向 `tools/call`（避免每次都弹授权框）
 
 ## 验证建议
 

@@ -52,8 +52,11 @@ use rmcp::{
     ClientJsonRpcMessage,
     Implementation,
     JsonObject,
+    ListResourcesResult,
     ListToolsResult,
     PaginatedRequestParams,
+    ReadResourceRequestParams,
+    ReadResourceResponse,
     ServerCapabilities,
     ServerConfig,
     ServerJsonRpcMessage,
@@ -64,6 +67,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
 
+use super::mcp_apps;
 use super::mcp_model::{
   McpGraphqlInput,
   McpOssDownloadUrlInput,
@@ -305,9 +309,14 @@ impl SessionManager for McpSessionManager {
 impl ServerHandler for McpServer {
   fn get_info(&self) -> ServerConfig {
     let server_name = env::var("server_title")
-      .unwrap_or_else(|_| "pms".to_owned());
+      .unwrap_or_else(|_| "rust".to_owned());
 
-    ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+    ServerConfig::new(
+      ServerCapabilities::builder()
+        .enable_tools()
+        .enable_resources()
+        .build(),
+    )
       .with_server_info(Implementation::new(format!("{server_name}-mcp"), env!("CARGO_PKG_VERSION")))
       .with_instructions(INSTRUCTIONS)
   }
@@ -321,6 +330,33 @@ impl ServerHandler for McpServer {
       tools: tool_definitions(),
       ..Default::default()
     })
+  }
+
+  /// widget 资源列表, 供 host 调试和第三方客户端兜底
+  async fn list_resources(
+    &self,
+    _request: Option<PaginatedRequestParams>,
+    _context: RequestContext<RoleServer>,
+  ) -> std::result::Result<ListResourcesResult, ErrorData> {
+    Ok(ListResourcesResult::with_all_items(mcp_apps::ui_resources()))
+  }
+
+  /// 返回 widget 的 HTML
+  ///
+  /// 和 tools/call 一样要求带 authorization, 避免 widget 源码被匿名抓取;
+  /// HTML 里的绝对地址和 CSP 白名单都用本次请求推导出的对外基地址
+  async fn read_resource(
+    &self,
+    request: ReadResourceRequestParams,
+    context: RequestContext<RoleServer>,
+  ) -> std::result::Result<ReadResourceResponse, ErrorData> {
+    let auth = auth_context_from_request_context(&context).await
+      .map_err(|err| ErrorData::internal_error(err.to_string(), None))?;
+
+    match mcp_apps::read_ui_resource(&request.uri, &auth.request_origin) {
+      Some(result) => Ok(result.into()),
+      None => Err(ErrorData::resource_not_found(request.uri.clone(), None)),
+    }
   }
 
   fn get_tool(
@@ -463,10 +499,19 @@ impl McpServer {
       &page_guards,
     );
 
+    // 结果里的 `_meta.ui` 和工具定义保持一致, content 文本仍然是给模型看的兜底
+    let ui_meta = mcp_apps::tool_meta("graphql_execute");
     if has_errors {
-      tool_error_response("GraphQL 执行返回错误".to_owned(), Some(payload))
+      CallToolResult::structured_error(json!({
+        "message": "GraphQL 执行返回错误",
+        "data": payload,
+      }))
+        .with_meta(ui_meta)
+        .into()
     } else {
-      tool_success_response(payload)
+      CallToolResult::structured(payload)
+        .with_meta(ui_meta)
+        .into()
     }
   }
 
@@ -1080,7 +1125,7 @@ fn truncate_text(
 }
 
 fn tool_definitions() -> Vec<Tool> {
-  vec![
+  let mut tools = vec![
     Tool::new(
       "session_me",
       "返回当前 MCP 请求绑定的登录用户、租户和 token 过期信息。",
@@ -1253,7 +1298,14 @@ fn tool_definitions() -> Vec<Tool> {
         "required": ["id"],
       })),
     ),
-  ]
+  ];
+
+  // 挂 widget 的工具在定义里补 `_meta.ui.resourceUri`, host 见到才会预取并渲染
+  for tool in tools.iter_mut() {
+    tool.meta = mcp_apps::tool_meta(tool.name.as_ref());
+  }
+
+  tools
 }
 
 fn schema_object(
@@ -1566,6 +1618,26 @@ mod tests {
   #[poem::handler]
   async fn ping() -> &'static str {
     "pong"
+  }
+
+  /// 只有挂 widget 的工具才带 `_meta`, 序列化后 key 必须正好是 `_meta`
+  #[test]
+  fn tool_definitions_carry_widget_meta() {
+    let tools = tool_definitions();
+    let graphql = tools.iter()
+      .find(|tool| tool.name.as_ref() == "graphql_execute")
+      .expect("graphql_execute");
+    let value = serde_json::to_value(graphql).expect("json");
+    assert_eq!(
+      value["_meta"]["ui"]["resourceUri"],
+      json!(mcp_apps::GRAPHQL_RESULT_URI)
+    );
+
+    let schema_search = tools.iter()
+      .find(|tool| tool.name.as_ref() == "schema_search")
+      .expect("schema_search");
+    let value = serde_json::to_value(schema_search).expect("json");
+    assert!(value.get("_meta").is_none());
   }
 
   /// 服务跑在 current_thread runtime 上, 这里固化自调用不会死锁的行为
