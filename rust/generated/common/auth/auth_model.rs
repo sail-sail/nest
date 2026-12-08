@@ -32,6 +32,10 @@ pub struct AuthModel {
   
   #[serde(skip_serializing_if = "Option::is_none", default)]
   pub org_id: Option<OrgId>,
+
+  /// 用户名(base_usr.lbl); 旧 token 没有该字段时为 None
+  #[serde(skip_serializing_if = "Option::is_none", default)]
+  pub lbl: Option<String>,
   
   #[serde(skip_serializing_if = "Option::is_none", default = "default_lang")]
   pub lang: Option<String>,

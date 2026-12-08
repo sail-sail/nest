@@ -168,6 +168,33 @@ mod test {
   }
   
   #[test]
+  fn test_jwt_lbl_round_trip_and_legacy_compatibility() {
+    let auth_model = AuthModel {
+      exp: 2_000_000_000,
+      lbl: Some("张三".into()),
+      ..Default::default()
+    };
+
+    let token = get_token_by_auth_model(&auth_model).unwrap();
+    let round_trip = get_auth_model_by_token(&token).unwrap();
+    assert_eq!(round_trip.lbl, auth_model.lbl);
+
+    // 历史 token 没有 lbl 字段, 仍能正常解析
+    let legacy_claims = serde_json::json!({
+      "id": auth_model.id,
+      "tenant_id": auth_model.tenant_id,
+      "exp": auth_model.exp,
+    });
+    let legacy_token = encode(
+      &Header::default(),
+      &legacy_claims,
+      &*super::JWT_ENCODING_KEY,
+    ).unwrap();
+    let legacy_auth_model = get_auth_model_by_token(&legacy_token).unwrap();
+    assert_eq!(legacy_auth_model.lbl, None);
+  }
+
+  #[test]
   fn test_get_password() {
     let str = get_password("a".to_string()).unwrap();
     assert!(str == "RoZMvtNCRmGuZCdQ2FoRdhfYFQ0GBNu/JDaKdRx5o7A");
