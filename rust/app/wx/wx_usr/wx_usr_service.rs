@@ -332,6 +332,7 @@ pub async fn code2session(
     wxo_usr_id: None,
     tenant_id,
     org_id,
+    lbl: Some(lbl.clone()),
     lang: lang.clone(),
     exp,
   })?;
