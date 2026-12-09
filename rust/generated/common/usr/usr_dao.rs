@@ -65,6 +65,7 @@ pub async fn get_token_by_usr_id(
     id: usr_id,
     tenant_id,
     org_id,
+    lbl: Some(lbl.clone()),
     lang: Some(lang.clone()),
     exp,
     ..Default::default()
