@@ -29,8 +29,18 @@ INDEX (`tenant_id`, `is_deleted`, `org_id`, `wxw_oa_approval_detail_id_lbl`)
 ```
 
 - `_id` 存本地 id；`wxw_oa_approval_detail_id_lbl` 必须存企微 `sp_no`；企微 `template_id` 只存模板表。
-- `wxw_sp_status` 是状态枚举：`0` 待提交，`1/2/3/4` 对应审批中/通过/驳回/撤销，其他业务状态单独定义；禁止当作 bool。
+- `wxw_sp_status` 是状态枚举：`0` 待提交，`1/2/3/4` 对应审批中/通过/驳回/撤销，其他业务状态单独定义；禁止当作 bool。驳回(3)、撤销(4)不是终态，可重提。
 - 审批详情至少保证 `tenant_id + sp_no` 唯一，可能冲突时加入应用维度；`raw_data` 不能同时承担提交快照和回调审计。
+
+### 表配置
+
+三个审批字段都 `readonly: true`。新增时必然为空的 `wxw_oa_approval_detail_id`、`wxw_oa_template_id` 加 `noAdd: true` 隐藏；`wxw_sp_status` 有默认值「待提交」，保持可见。
+
+```ts
+{ COLUMN_NAME: "wxw_oa_approval_detail_id", modelLabel: "wxw_oa_approval_detail_id_lbl", readonly: true, noAdd: true },
+```
+
+规则见 `codegen/.agents/skills/table-config/SKILL.md` 的「只读系统字段」。
 
 ## 后端
 
@@ -43,13 +53,20 @@ INDEX (`tenant_id`, `is_deleted`, `org_id`, `wxw_oa_approval_detail_id_lbl`)
 ### 提交编排
 
 1. 校验 ids、模板、应用、数据权限、业务状态及模板归属；不得仅依赖前端按钮。
-2. 用带条件的原子更新抢占单据，条件为 `wxw_sp_status=0` 且审批 id 为空；可使用状态 `5` 表示提交中并同步字典。明确失败释放占位，结果未知时保留待确认。
-3. 同步写入模板 id/名称并重读；业务层生成 `form_json`；用 `resolve_creator_userid` 解析申请人。
-4. 在事务外构造并提交 payload；超时视为结果未知，禁止盲目重提。
-5. 企微受理后，在一个短事务中幂等写入审批详情并更新业务单状态为 `1`、详情 id 和 `sp_no`。
-6. 批量逐条、失败中止；错误必须带单据编号并说明前序单据可能已成功，已受理请求禁止回滚。
+2. **校验可重提状态用 `can_resubmit_approval`（`wxwork/wxw_app/wxw_app_model.rs`），不要写 `!= 0`**：`0 待提交 / 3 已驳回 / 4 已撤销` 都可提交。驳回后用户改单重提是常态，只认「待提交」会卡死。终态（`2 已通过 / 6 通过后撤销 / 10 已支付`）才拒绝。
+3. 用带条件的原子更新抢占单据，条件为「状态在可重提集合内」且审批 id 为空；可使用状态 `5` 表示提交中并同步字典。明确失败释放占位，结果未知时保留待确认。
+4. 同步写入模板 id/名称并重读；业务层生成 `form_json`；用 `resolve_creator_userid` 解析申请人。
+5. 在事务外构造并提交 payload；超时视为结果未知，禁止盲目重提。
+6. 企微受理后，在一个短事务中幂等写入审批详情并更新业务单状态为 `1`、详情 id 和 `sp_no`。重提会拿到新 `sp_no`，旧审批详情保留，业务单只指向最新一条。
+7. 批量逐条、失败中止；错误必须带单据编号并说明前序单据可能已成功，已受理请求禁止回滚。
 
 自动补偿必须在请求前持久化提交快照；企微受理后才落 `raw_data` 不能覆盖本地落库失败。
+
+错误文案面向用户：**一律用 类似`lbl`,`code`等（如 `FYBX202611160008`）标识单据，禁止拼内部 `id`**（`AaHjoCBwd...` 像乱码），也不要拼租户/模板内部 id。编号由批量层统一加一次，内层错误只写原因，避免同一单据说两遍。样例：
+
+```
+费用报销单 FYBX202611160008 提交企微审批失败: 当前企微审批状态为 已驳回, 只有 待提交/已驳回/已撤销 的才能提交
+```
 
 ### 表单 JSON
 
@@ -58,6 +75,15 @@ INDEX (`tenant_id`, `is_deleted`, `org_id`, `wxw_oa_approval_detail_id_lbl`)
 - 支持 `Text/Textarea/Number/Money/Date/Selector/File` 和一层 `Table`；`Tips/Formula` 跳过，嵌套表格报错；必填空值报错。
 - `Date` 传秒级时间戳；`Selector` 传选项文案；单选不得传数组。
 - `File` 传 OSS id，由公共层上传为企微 `media_id` 后立即提交；不得缓存 3 天有效期的临时素材。
+
+### 假勤控件 Attendance（外出/出差/加班）
+
+粒度由模板定（`date_range.type`），业务不能自选，提交前必须校验，否则企微会报 40058/301025：
+
+- `halfday`：起止只能是当天 `00:00` 或 `12:00`，中间值会被静默取整。
+- `hour`：时长必须是 360 秒的整数倍。
+- 控件标题通常为空，取值用约定字段 `attendance`，不能靠标题匹配。
+- 预检用 `get_template_attendance_granularity` + `validate_attendance_time_range`。
 
 ### 回调
 
@@ -69,11 +95,13 @@ INDEX (`tenant_id`, `is_deleted`, `org_id`, `wxw_oa_approval_detail_id_lbl`)
 ## 前端
 
 - 增加 mutation API；模板按当前 `business_type`、启用、未删除、应用匹配过滤，排序后默认选第一项。
-- 按钮使用 `permit("wxw_approval_submit", "企微审批提交")`，必须校验多选；只有状态 `0` 可提交，并按业务规则锁定编辑/删除。
+- 按钮使用 `permit("wxw_approval_submit", "企微审批提交")`，必须校验多选；唯终态（已通过/通过后撤销/已支付）不可提交，其余按业务规则锁定编辑/删除。
 - 状态使用字典；单号、模板分别显示对应 `_lbl`；提交成功或部分失败都在 `finally` 刷新列表。
 
 ## 验证
 
 - GraphQL 变更后执行 `npm run gqlgen`；执行 `cargo check` 和 `pc` 的 `pnpm run typecheck`。
 - 必测：权限/租户、空重复 ids、禁用或不匹配模板、缺失/重复用户、并发提交、空 `sp_no`、部分成功、超时及本地落库失败。
+- 必测：**驳回后改单重提**能在同一单据上生成新 `sp_no` 并回到「审批中」，终态单据被拒。
+- 必测：所有失败文案只出现 `lbl`，不出现内部 `id`。
 - 必测：所有支持控件、必填/非法选项、附件上传、token 刷新、签名验签、无登录态回调、未知业务、处理失败和重复回调。
