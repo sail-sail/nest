@@ -215,7 +215,7 @@ if (searchByKeyword) {
     }
     #><#
       let hasSearchExpand = false;
-      const searchIntColumns = [ ];
+      const searchNumberColumns = [ ];
       for (let i = 0; i < columns.length; i++) {
         const column = columns[i];
         if (column.ignoreCodegen) continue;
@@ -891,8 +891,13 @@ if (searchByKeyword) {
           </el-checkbox>
         </el-form-item>
       </template><#
-      } else if (column_type.startsWith("int")) {
-        searchIntColumns.push(column);
+      } else if (column_type.startsWith("int") || column_type.startsWith("decimal")) {
+        searchNumberColumns.push(column);
+        let precision = 0;
+        if (data_type === "decimal") {
+          const arr = JSON.parse("["+column_type.substring(column_type.indexOf("(")+1, column_type.lastIndexOf(")"))+"]");
+          precision = Number(arr[1]);
+        }
       #>
       <template<#
         if (fieldPermit || !isVirtual || vIfStr) {
@@ -929,7 +934,12 @@ if (searchByKeyword) {
           >
             <CustomInputNumber
               un-flex="[1_0_0]"
-              v-model="search.<#=column_name#>[0]"
+              v-model="search.<#=column_name#>[0]"<#
+              if (precision > 0) {
+              #>
+              :precision="<#=precision#>"<#
+              }
+              #>
               @clear="onSearchClear"<#
               if (isUseI18n) {
               #>
@@ -948,7 +958,12 @@ if (searchByKeyword) {
             ></CustomInputNumber>
             <CustomInputNumber
               un-flex="[1_0_0]"
-              v-model="search.<#=column_name#>[1]"
+              v-model="search.<#=column_name#>[1]"<#
+              if (precision > 0) {
+              #>
+              :precision="<#=precision#>"<#
+              }
+              #>
               @clear="onSearchClear"<#
               if (isUseI18n) {
               #>
@@ -3515,6 +3530,9 @@ const builtInSearchType: { [key: string]: string } = {<#
   #>
   <#=column_name#>: "string[]",
   <#=column_name#>_lbl: "string[]",<#
+    } else if (column.DATA_TYPE === "decimal") {
+  #>
+  <#=column_name#>: "number[]",<#
     } else if ([ "int", "decimal", "tinyint" ].includes(column.DATA_TYPE)) {
   #>
   <#=column_name#>: "number",<#
@@ -4311,16 +4329,16 @@ async function dataGrid(
 ) {
   clearDirty();
   const search = getDataSearch();<#
-  for (const searchIntColumn of searchIntColumns) {
+  for (const searchNumberColumn of searchNumberColumns) {
   #>
   
-  // <#=searchIntColumn.COLUMN_COMMENT#>
-  if (search.<#=searchIntColumn.COLUMN_NAME#>) {
-    const [ <#=searchIntColumn.COLUMN_NAME#>_min, <#=searchIntColumn.COLUMN_NAME#>_max ] = search.<#=searchIntColumn.COLUMN_NAME#>;
-    search.<#=searchIntColumn.COLUMN_NAME#> = (
-      <#=searchIntColumn.COLUMN_NAME#>_min == null && <#=searchIntColumn.COLUMN_NAME#>_max == null
+  // <#=searchNumberColumn.COLUMN_COMMENT#>
+  if (search.<#=searchNumberColumn.COLUMN_NAME#>) {
+    const [ <#=searchNumberColumn.COLUMN_NAME#>_min, <#=searchNumberColumn.COLUMN_NAME#>_max ] = search.<#=searchNumberColumn.COLUMN_NAME#>;
+    search.<#=searchNumberColumn.COLUMN_NAME#> = (
+      <#=searchNumberColumn.COLUMN_NAME#>_min == null && <#=searchNumberColumn.COLUMN_NAME#>_max == null
         ? undefined
-        : [ <#=searchIntColumn.COLUMN_NAME#>_min ?? null, <#=searchIntColumn.COLUMN_NAME#>_max ?? null ]
+        : [ <#=searchNumberColumn.COLUMN_NAME#>_min ?? null, <#=searchNumberColumn.COLUMN_NAME#>_max ?? null ]
     );
   }<#
   }
