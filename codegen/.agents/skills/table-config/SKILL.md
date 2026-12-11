@@ -299,6 +299,16 @@ opts: {
 
 唯一约束只在应用层校验，不能替代数据库并发保证。
 
+## 只读系统字段
+
+系统回写的字段（审批状态、单号等）要 `readonly: true`。若新增/复制时它必然为空，再加 `noAdd: true` 隐藏，否则用户会看到点不动的空白控件；有默认值的保持可见（如审批状态默认“待提交”）。
+
+```ts
+{ COLUMN_NAME: "wxw_oa_approval_detail_id", modelLabel: "wxw_oa_approval_detail_id_lbl", readonly: true, noAdd: true },
+```
+
+字段级 `noAdd` 只影响新增/复制表单，不影响列表列；与表级 `opts.noAdd`（整表无新增入口）是两回事。
+
 ## 特殊行为速查
 
 | 配置 | 行为 |
@@ -313,4 +323,5 @@ opts: {
 | `isPassword` | 密码字段不进入前端查询结果或 API 字段 |
 | `fieldPermit` | 启用字段级查询、修改权限 |
 | `noImport` / `noExport` | 跳过 PC Excel 导入或导出 |
-| `noAdd: true` + `noEdit: true` | 生成 `noAddNoEdit<Table>()` 占位 mutation，属正常行为 |
+| 字段级 `readonly` + `noAdd` | 新增/复制时隐藏该字段，编辑态只读展示，见上文「只读系统字段」 |
+| 表级 `noAdd: true` + `noEdit: true` | 生成 `noAddNoEdit<Table>()` 占位 mutation，属正常行为 |
