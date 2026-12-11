@@ -355,6 +355,15 @@ pub fn get_auth_lang() -> Option<String> {
   })
 }
 
+/// 获取当前登录用户的用户名(base_usr.lbl), 旧 token 无该字段时返回 None
+pub fn get_auth_lbl() -> Option<String> {
+  CTX.with(|ctx| {
+    ctx.auth_model
+      .as_ref()
+      .and_then(|item| item.lbl.clone())
+  })
+}
+
 /// 查找当前数据库连接的连接ID, 如果数据库事务尚未开启则返回0
 #[allow(dead_code)]
 pub async fn query_conn_id() -> Result<u64> {

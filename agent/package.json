@@ -26,10 +26,10 @@
     "@hono/node-server": "2.1.11",
     "@modelcontextprotocol/sdk": "1.32.2",
     "graphql": "17.1.0",
-    "hono": "4.13.23"
+    "hono": "5.0.1"
   },
   "devDependencies": {
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "ssh2-promise": "1.0.3",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
