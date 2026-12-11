@@ -2493,7 +2493,7 @@ const auditTableSchema = opts?.audit?.auditTableSchema;
                   }).join("");
                   let vIf = [ ];
                   if (column.noAdd) {
-                    vIf.push("dialogAction !== 'add'");
+                    vIf.push("dialogAction !== 'add' && dialogAction !== 'copy'");
                   }
                   if (column.noEdit) {
                     vIf.push("dialogAction !== 'edit'");
