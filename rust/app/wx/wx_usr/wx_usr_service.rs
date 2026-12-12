@@ -333,6 +333,7 @@ pub async fn code2session(
     tenant_id,
     org_id,
     lbl: Some(lbl.clone()),
+    username: Some(username.clone()),
     lang: lang.clone(),
     exp,
   })?;
