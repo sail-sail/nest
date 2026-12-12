@@ -1311,56 +1311,25 @@ export function renderAuthorizePage(
         font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
         color: var(--text);
       }
-      .shell {
-        width: min(980px, 100%);
-        display: grid;
-        grid-template-columns: minmax(280px, 360px) minmax(320px, 460px);
+      .panel {
+        width: min(460px, 100%);
+        padding: 36px 32px;
         background: var(--panel);
         border: 1px solid rgba(255,255,255,0.75);
         border-radius: 28px;
-        overflow: hidden;
         box-shadow: 0 24px 80px rgba(60, 41, 18, 0.12);
       }
-      .aside {
-        padding: 32px 28px;
-        background: linear-gradient(180deg, rgba(141,94,45,0.08), rgba(141,94,45,0.02));
-        border-right: 1px solid var(--line);
-      }
-      .panel {
-        padding: 32px 28px;
-      }
-      .eyebrow {
-        display: inline-flex;
-        padding: 6px 10px;
-        border-radius: 999px;
-        background: rgba(141,94,45,0.12);
-        color: var(--brand-strong);
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-      }
       h1 {
-        margin: 18px 0 12px;
-        font-size: 34px;
-        line-height: 1.1;
+        margin: 0 0 10px;
+        font-size: 26px;
+        line-height: 1.2;
       }
       p, li, label {
         color: var(--muted);
         line-height: 1.7;
       }
-      .meta {
-        display: grid;
-        gap: 12px;
-        margin-top: 20px;
-      }
-      .meta-row {
-        padding-top: 12px;
-        border-top: 1px solid rgba(220,201,179,0.72);
-      }
-      .meta-row strong {
-        display: block;
-        margin-bottom: 6px;
-        color: var(--text);
+      .panel p {
+        margin: 0 0 18px;
       }
       form {
         display: grid;
@@ -1409,66 +1378,43 @@ export function renderAuthorizePage(
         color: var(--text);
       }
       @media (max-width: 860px) {
-        .shell {
-          grid-template-columns: 1fr;
-        }
-        .aside {
-          border-right: 0;
-          border-bottom: 1px solid var(--line);
+        .panel {
+          padding: 28px 22px;
         }
       }
     </style>
   </head>
   <body>
-    <main class="shell">
-      <section class="aside">
-        <span class="eyebrow">MCP AUTHORIZATION</span>
-        <h1>授权当前客户端访问 MCP</h1>
-        <p>客户端 <strong>${ escapeHtml(options.client.client_name || options.client.client_id) }</strong> 正在申请访问当前业务系统的 MCP 能力。授权成功后，它将获得调用 GraphQL 和附件工具的受控访问令牌。</p>
-        <div class="meta">
-          <div class="meta-row">
-            <strong>申请 scope</strong>
-            ${ escapeHtml(options.scopeText) }
-          </div>
-          <div class="meta-row">
-            <strong>MCP Endpoint</strong>
-            ${ escapeHtml(options.urls.mcpUrl.href) }
-          </div>
-          <div class="meta-row">
-            <strong>授权服务器</strong>
-            ${ escapeHtml(options.urls.baseUrl.href) }
-          </div>
+    <section class="panel">
+      <h1>登录并授权</h1>
+      <p>使用当前系统的账号登录，授权成功后会自动返回应用。</p>
+      ${ options.errorMessage ? `<div class="error">${ escapeHtml(options.errorMessage) }</div>` : "" }
+      <form method="post" action="${ escapeHtml(options.urls.authorizeUrl.href) }">
+        <input type="hidden" name="client_id" value="${ escapeHtml(options.client.client_id) }" />
+        <input type="hidden" name="redirect_uri" value="${ escapeHtml(options.params.redirectUri) }" />
+        <input type="hidden" name="response_type" value="code" />
+        <input type="hidden" name="code_challenge" value="${ escapeHtml(options.params.codeChallenge) }" />
+        <input type="hidden" name="code_challenge_method" value="S256" />
+        <input type="hidden" name="scope" value="${ escapeHtml(options.scopeText) }" />
+        <input type="hidden" name="resource" value="${ escapeHtml(options.urls.mcpUrl.href) }" />
+        ${ options.params.state ? `<input type="hidden" name="state" value="${ escapeHtml(options.params.state) }" />` : "" }
+
+        ${ tenantControl }
+        <label class="field">
+          <span>用户名</span>
+          <input name="username" value="${ escapeHtml(options.username || "") }" autocomplete="username" required />
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <input type="password" name="password" autocomplete="current-password" required />
+        </label>
+
+        <div class="actions">
+          <button class="approve" type="submit" name="decision" value="approve">授权并登录</button>
+          <button class="deny" type="submit" name="decision" value="deny">拒绝</button>
         </div>
-      </section>
-      <section class="panel">
-        ${ options.errorMessage ? `<div class="error">${ escapeHtml(options.errorMessage) }</div>` : "" }
-        <form method="post" action="${ escapeHtml(options.urls.authorizeUrl.href) }">
-          <input type="hidden" name="client_id" value="${ escapeHtml(options.client.client_id) }" />
-          <input type="hidden" name="redirect_uri" value="${ escapeHtml(options.params.redirectUri) }" />
-          <input type="hidden" name="response_type" value="code" />
-          <input type="hidden" name="code_challenge" value="${ escapeHtml(options.params.codeChallenge) }" />
-          <input type="hidden" name="code_challenge_method" value="S256" />
-          <input type="hidden" name="scope" value="${ escapeHtml(options.scopeText) }" />
-          <input type="hidden" name="resource" value="${ escapeHtml(options.urls.mcpUrl.href) }" />
-          ${ options.params.state ? `<input type="hidden" name="state" value="${ escapeHtml(options.params.state) }" />` : "" }
-
-          ${ tenantControl }
-          <label class="field">
-            <span>用户名</span>
-            <input name="username" value="${ escapeHtml(options.username || "") }" autocomplete="username" required />
-          </label>
-          <label class="field">
-            <span>密码</span>
-            <input type="password" name="password" autocomplete="current-password" required />
-          </label>
-
-          <div class="actions">
-            <button class="approve" type="submit" name="decision" value="approve">授权并登录</button>
-            <button class="deny" type="submit" name="decision" value="deny">拒绝</button>
-          </div>
-        </form>
-      </section>
-    </main>
+      </form>
+    </section>
   </body>
 </html>`;
 }
