@@ -5,6 +5,7 @@
   "license": "MIT",
   "scripts": {
     "start": "node lib/script/mother.js",
+    "restart": "node lib/script/restart.js",
     "gqlgen": "npx graphql-codegen --config ./lib/script/graphql_codegen_config.ts",
     "typecheck": "deno check ./mod.ts && deno lint",
     "lint": "deno lint",

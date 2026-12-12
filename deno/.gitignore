@@ -18,6 +18,9 @@ build/
 .temp/
 .deno/
 
+# 开发期母进程的运行目录（server.log / restart 触发文件）
+.dev/
+
 # 项目特定文件
 /lib/script/publish_cnf.js
 /tmp/

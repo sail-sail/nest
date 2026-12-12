@@ -178,15 +178,28 @@ export async function createToken<T extends JWTPayload>(obj :T): Promise<{ expir
   if (!(token_timeout > 10)) {
     throw new Error("Env server_tokentimeout must larger then 10!");
   }
+  return await createTokenWithTimeout(obj, token_timeout);
+}
+
+/**
+ * 按指定秒数签发 authorization（工作台票据这类短命 token 用）
+ * @param {T} obj 对象
+ * @param {number} timeout 有效秒数
+ * @returns Promise<{ expires_in: number, authorization: string }> expires_in: 过期时间
+ */
+export async function createTokenWithTimeout<T extends JWTPayload>(obj :T, timeout: number): Promise<{ expires_in: number, authorization: string }> {
+  if (!(timeout > 0)) {
+    throw new Error("token timeout must larger then 0!");
+  }
   const {
     SignJWT,
   } = await import("jose");
   const token = await new SignJWT(obj)
-    .setExpirationTime(token_timeout+'s')
+    .setExpirationTime(timeout+'s')
     .setProtectedHeader({ alg: "HS256" })
     .sign(new TextEncoder().encode(SECRET_KEY));
   return {
-    expires_in: token_timeout,
+    expires_in: timeout,
     authorization: token,
   };
 }

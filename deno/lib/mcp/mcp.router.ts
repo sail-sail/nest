@@ -46,7 +46,7 @@ import {
 } from "/src/base/tenant/tenant.service.ts";
 
 import {
-  McpOAuthStore,
+  oauthStore,
   type OAuthClientRegistrationInput,
   type RegisteredOAuthClient,
   type StoredAuthorizationCode,
@@ -55,7 +55,6 @@ import {
 
 const router = new Router();
 
-const oauthStore = new McpOAuthStore();
 const mcpSessions = new Map<string, McpSessionRecord>();
 
 const requiredScopes = [ "mcp:tools" ];

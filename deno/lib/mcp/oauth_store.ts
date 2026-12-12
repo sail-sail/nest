@@ -663,3 +663,6 @@ function toPositiveInt(
   }
   return Math.trunc(num);
 }
+
+/** 全局唯一的 oauth 存储（memory / redis 由配置决定），router 与 sso 共用 */
+export const oauthStore = new McpOAuthStore();

@@ -24,6 +24,16 @@ export async function createToken<T extends AuthModel>(obj :T): Promise<{ expire
 }
 
 /**
+ * 按指定秒数创建 authorization，用于票据等短命 token
+ * @param {T} obj 对象
+ * @param {number} timeout 有效秒数
+ * @returns Promise<{ expires_in: number, authorization: string }> expires_in: 过期时间
+ */
+export async function createTokenWithTimeout<T extends AuthModel>(obj :T, timeout: number): Promise<{ expires_in: number, authorization: string }> {
+  return await authDao.createTokenWithTimeout(obj, timeout);
+}
+
+/**
  * 验证 authorization
  * @param {string} authorization
  * @returns Promise<T> 验证成功后的对象
