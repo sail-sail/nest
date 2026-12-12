@@ -14,7 +14,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, BufReader};
 // use tracing::info;
 
 // use crate::common::context::get_req_id;
-use crate::common::gql::model::{PageInput, SortInput, SortOrderEnum};
+use crate::common::gql::model::{PageInput, SortInput};
 
 use super::server_log_model::*;
 
@@ -490,7 +490,7 @@ pub async fn find_all_server_log(
   let is_desc = sort
     .as_ref()
     .and_then(|s| s.first())
-    .map(|s| !matches!(s.order, SortOrderEnum::Asc | SortOrderEnum::Ascending))
+    .map(|s| !s.order.is_asc())
     .unwrap_or(true);
   
   // 分页参数
