@@ -467,14 +467,28 @@ export async function findAllMessageReceiver(
     prop: "create_time",
     order: SortOrderEnum.Desc,
   });
+  
+  // 主排序值重复时用 id 兜底定序, 保证 limit/offset 翻页不重复不漏行
+  sort.push({
+    prop: "t.id",
+    order: sort[0]?.order ?? SortOrderEnum.Asc,
+  });
+  
+  // 同一个 prop 只保留第一次出现的排序方向, 避免拼出重复的 order by 项
+  const usedProps: string[] = [ ];
   for (let i = 0; i < sort.length; i++) {
     const item = sort[i];
+    const prop = item.prop;
+    if (!prop || usedProps.includes(prop)) {
+      continue;
+    }
+    usedProps.push(prop);
     if (i === 0) {
       sql += ` order by`;
     } else {
       sql += `,`;
     }
-    sql += ` ${ sqlstring.escapeId(item.prop) } ${ escapeDec(item.order) }`;
+    sql += ` ${ sqlstring.escapeId(prop) } ${ escapeDec(item.order) }`;
   }
   sql += `) f`;
   
