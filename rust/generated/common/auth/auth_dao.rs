@@ -172,12 +172,14 @@ mod test {
     let auth_model = AuthModel {
       exp: 2_000_000_000,
       lbl: Some("张三".into()),
+      username: Some("zhangsan".into()),
       ..Default::default()
     };
 
     let token = get_token_by_auth_model(&auth_model).unwrap();
     let round_trip = get_auth_model_by_token(&token).unwrap();
     assert_eq!(round_trip.lbl, auth_model.lbl);
+    assert_eq!(round_trip.username, auth_model.username);
 
     // 历史 token 没有 lbl 字段, 仍能正常解析
     let legacy_claims = serde_json::json!({
@@ -192,6 +194,7 @@ mod test {
     ).unwrap();
     let legacy_auth_model = get_auth_model_by_token(&legacy_token).unwrap();
     assert_eq!(legacy_auth_model.lbl, None);
+    assert_eq!(legacy_auth_model.username, None);
   }
 
   #[test]
