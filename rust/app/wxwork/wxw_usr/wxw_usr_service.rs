@@ -420,6 +420,7 @@ pub async fn wxw_login_by_code(
     tenant_id,
     org_id: org_id.into(),
     lbl: Some(usr_model.lbl.clone()),
+    username: Some(usr_model.username.clone()),
     lang: Some(lang.clone()),
     exp,
     ..Default::default()
