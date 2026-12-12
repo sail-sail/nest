@@ -1366,18 +1366,13 @@ fn sanitize_header_value(
 
 fn render_authorize_page(
   req: &Request,
-  ctx: &AuthorizeContext,
+  _ctx: &AuthorizeContext,
   tenants: &[GetLoginTenants],
   error_message: Option<&str>,
   tenant_id: &str,
   username: &str,
 ) -> String {
-  let client_name = ctx.client.client_name
-    .clone()
-    .unwrap_or_else(|| ctx.client.client_id.clone());
   let action = escape_html(&req.uri().to_string());
-  let scopes = escape_html(&ctx.scopes.join(" "));
-  let resource = escape_html(&ctx.resource);
   let username = escape_html(username);
   let tenant_control = if tenants.is_empty() {
     format!(
@@ -1414,15 +1409,8 @@ fn render_authorize_page(
     :root {{ color-scheme: light; --bg:#f4f1eb; --panel:#fffdfa; --line:#d8ccb8; --text:#1f1a15; --muted:#675c52; --brand:#8a5b37; --brand2:#6f4425; --danger:#b94a37; }}
     * {{ box-sizing:border-box; }}
     body {{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; background:radial-gradient(circle at top left, rgba(138,91,55,.16), transparent 28%), linear-gradient(160deg,#f7f2ea 0%,#ecdfd0 100%); font-family:\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif; color:var(--text); }}
-    .wrap {{ width:min(920px,100%); display:grid; grid-template-columns:minmax(260px,340px) minmax(340px,480px); background:var(--panel); border:1px solid rgba(255,255,255,.85); border-radius:28px; overflow:hidden; box-shadow:0 30px 80px rgba(78,52,27,.12); }}
-    .intro {{ padding:36px 32px; background:linear-gradient(170deg, rgba(138,91,55,.12), rgba(255,255,255,.2)); border-right:1px solid var(--line); }}
-    .intro h1 {{ margin:0 0 12px; font-size:28px; line-height:1.1; }}
-    .intro p {{ margin:0 0 14px; color:var(--muted); line-height:1.6; }}
-    .intro dl {{ margin:20px 0 0; display:grid; gap:10px; }}
-    .intro dt {{ font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }}
-    .intro dd {{ margin:4px 0 0; font-size:14px; word-break:break-all; }}
-    .panel {{ padding:34px 30px; }}
-    .panel h2 {{ margin:0 0 10px; font-size:24px; }}
+    .wrap {{ width:min(460px,100%); padding:36px 32px; background:var(--panel); border:1px solid rgba(255,255,255,.85); border-radius:28px; box-shadow:0 30px 80px rgba(78,52,27,.12); }}
+    .panel h1 {{ margin:0 0 10px; font-size:26px; line-height:1.2; }}
     .panel p {{ margin:0 0 18px; color:var(--muted); line-height:1.6; }}
     form {{ display:grid; gap:14px; }}
     label {{ display:block; margin-bottom:6px; font-size:13px; color:var(--muted); }}
@@ -1433,32 +1421,13 @@ fn render_authorize_page(
     button {{ flex:1; border:0; border-radius:14px; padding:13px 14px; font-size:15px; cursor:pointer; }}
     .approve {{ background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff; }}
     .deny {{ background:#f3ece2; color:var(--text); }}
-    @media (max-width: 760px) {{ .wrap {{ grid-template-columns:1fr; }} .intro {{ border-right:0; border-bottom:1px solid var(--line); }} }}
   </style>
 </head>
 <body>
   <div class=\"wrap\">
-    <section class=\"intro\">
-      <h1>允许 MCP 客户端访问</h1>
-      <p>当前客户端正在申请访问内嵌在 rust 服务中的 MCP 端点。登录后会以标准 OAuth 授权码流程返回授权结果。</p>
-      <dl>
-        <div>
-          <dt>客户端</dt>
-          <dd>{}</dd>
-        </div>
-        <div>
-          <dt>Scope</dt>
-          <dd>{}</dd>
-        </div>
-        <div>
-          <dt>Resource</dt>
-          <dd>{}</dd>
-        </div>
-      </dl>
-    </section>
     <section class=\"panel\">
-      <h2>登录并授权</h2>
-      <p>这里复用当前系统的用户名、密码和租户登录逻辑。授权完成后，客户端会自动跳回自己的回调地址。</p>
+      <h1>登录并授权</h1>
+      <p>使用当前系统的账号登录，授权成功后会自动返回应用。</p>
       {}
       <form method=\"post\" action=\"{}\">
         {}
@@ -1479,9 +1448,6 @@ fn render_authorize_page(
   </div>
 </body>
 </html>",
-    escape_html(&client_name),
-    scopes,
-    resource,
     error_html,
     action,
     tenant_control,
