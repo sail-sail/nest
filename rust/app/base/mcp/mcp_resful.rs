@@ -9,6 +9,7 @@ use super::mcp_model::{
   OAuthRegisterInput,
   OAuthRevokeForm,
   OAuthTokenForm,
+  SsoQuery,
 };
 use super::mcp_service;
 
@@ -73,4 +74,21 @@ pub async fn oauth_revoke(
   form: OAuthRevokeForm,
 ) -> Result<Response> {
   Ok(mcp_service::oauth_revoke(req, form).await)
+}
+
+/// 工作台票据：Header 里带 MCP access_token（`mcp_at_...`）。
+///
+/// 不包 `resful_scope`：这里只查 oauth session + 签 JWT，不碰数据库事务，
+/// 也就不会有事务上下文/审计上下文需要建立。
+pub async fn sso_ticket(
+  req: &Request,
+) -> Result<Response> {
+  Ok(mcp_service::sso_ticket(req).await)
+}
+
+/// 工作台落地页：`GET /sso?ticket=...&to=/`，同样不碰数据库。
+pub async fn sso_page(
+  query: SsoQuery,
+) -> Result<Response> {
+  Ok(mcp_service::sso_page(query).await)
 }

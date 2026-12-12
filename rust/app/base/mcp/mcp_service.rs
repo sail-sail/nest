@@ -2,10 +2,10 @@ use std::net::IpAddr;
 
 use base64::{Engine, engine::general_purpose};
 use color_eyre::eyre::{Result, eyre};
-use generated::common::auth::auth_dao::get_auth_model_by_token;
+use generated::common::auth::auth_dao::{get_auth_model_by_token, get_token_by_auth_model};
 use generated::common::auth::auth_model::{AUTHORIZATION, AuthModel};
 use generated::common::context::{
-  Ctx,
+  Ctx, get_now, get_server_tokentimeout, naive_local_timestamp,
 };
 use generated::common::tenant::tenant_model::GetLoginTenants;
 use generated::common::tenant::tenant_service;
@@ -23,6 +23,7 @@ use super::mcp_model::{
   OAuthRegisterInput,
   OAuthRevokeForm,
   OAuthTokenForm,
+  SsoQuery,
 };
 use super::oauth_store;
 
@@ -1600,6 +1601,285 @@ pub(crate) fn inject_cors_headers(
     response,
     req.and_then(|req| req.header("origin")),
   );
+}
+
+// ---------------------------------------------------------------------------
+// 工作台单点登录
+//
+// 背景：桌面客户端里 MCP 登录发生在系统浏览器，工作台 iframe 跑在宿主自己的浏览器
+// 上下文，两边的 localStorage 互不相通，所以同事要拿同一套账号密码登录两次。
+//
+// 做法：
+//   1. 客户端拿 MCP access_token（不透明的 `mcp_at_...`）调 `POST /sso/ticket`，
+//      换一张 2 分钟的票据。票据是 JWT，但只当短票用，不等于 web 登录态。
+//   2. iframe 打开 `GET /sso?ticket=...`，这个页面与工作台同源，在自己人手里把登录态
+//      写进 localStorage，再跳回工作台。工作台从第一帧就是已登录状态。
+//
+// 为什么不把正式 JWT 直接拼进 URL：票据 2 分钟过期、拒绝"有效期过长的票"，
+// 泄漏窗口远小于一张正式 token，而且能随时改落地页逻辑而不动客户端。
+// ---------------------------------------------------------------------------
+
+/// 票据有效期：够客户端打开 iframe 即可，越短越好。
+const SSO_TICKET_TTL_SECONDS: i64 = 120;
+
+/// 票据允许的最大剩余有效期。超过这个数说明有人把正式 token 当票塞进 URL 了，直接拒。
+const SSO_TICKET_MAX_AHEAD_SECONDS: i64 = 300;
+
+/// 用 MCP access_token 换一张工作台票据。
+pub async fn sso_ticket(req: &Request) -> Response {
+  let Some(access_token) = extract_bearer_token(req.header(AUTHORIZATION)) else {
+    return json_response_no_store(
+      StatusCode::UNAUTHORIZED,
+      json!({ "message": "缺少 authorization token" }),
+    );
+  };
+  let session = match oauth_store::oauth_store()
+    .find_session_by_access_token(&access_token)
+    .await
+  {
+    Ok(session) => session,
+    Err(err) => {
+      return json_response_no_store(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({ "message": format!("读取 oauth session 失败: {err}") }),
+      );
+    },
+  };
+  let Some(session) = session else {
+    return json_response_no_store(
+      StatusCode::UNAUTHORIZED,
+      json!({ "message": "oauth token 无效或已过期" }),
+    );
+  };
+
+  // 票据里带着签发时的 auth_model（用户/租户/组织/姓名），只是把 exp 压短。
+  let mut ticket_model = session.auth_model.clone();
+  ticket_model.exp = naive_local_timestamp(get_now()) + SSO_TICKET_TTL_SECONDS;
+  let ticket = match get_token_by_auth_model(&ticket_model) {
+    Ok(ticket) => ticket,
+    Err(err) => {
+      return json_response_no_store(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({ "message": format!("票据签发失败: {err}") }),
+      );
+    },
+  };
+
+  json_response_no_store(
+    StatusCode::OK,
+    json!({ "ticket": ticket, "expiresIn": SSO_TICKET_TTL_SECONDS }),
+  )
+}
+
+/// 落地页：校验票据 → 重签正式登录态 → 写 localStorage → 跳回工作台。
+pub async fn sso_page(query: SsoQuery) -> Response {
+  // 出错时也要能回到工作台，所以先把目标路径算出来（失败兜底页会用到）
+  let to = safe_redirect_path(query.to.as_deref());
+
+  let Some(ticket) = query.ticket
+    .as_deref()
+    .map(str::trim)
+    .filter(|value| !value.is_empty())
+  else {
+    return html_response_no_store(
+      StatusCode::BAD_REQUEST,
+      render_sso_error(
+        "无法进入工作台",
+        "缺少 ticket 参数，请回到标书智能体重新打开工作台。",
+        &to,
+      ),
+    );
+  };
+
+  // 注意：get_auth_model_by_token 只验签名不看 exp，也天然拒绝 `mcp_at_` 前缀，
+  // 所以票据的时效必须在这里自己判。
+  let mut auth_model = match get_auth_model_by_token(ticket) {
+    Ok(auth_model) => auth_model,
+    Err(_) => {
+      return html_response_no_store(
+        StatusCode::BAD_REQUEST,
+        render_sso_error(
+          "无法进入工作台",
+          "票据无效，请回到标书智能体重新打开工作台。",
+          &to,
+        ),
+      );
+    },
+  };
+
+  let now = naive_local_timestamp(get_now());
+  if auth_model.exp <= now {
+    return html_response_no_store(
+      StatusCode::BAD_REQUEST,
+      render_sso_error("票据已过期", "请回到标书智能体重新打开工作台。", &to),
+    );
+  }
+  if auth_model.exp - now > SSO_TICKET_MAX_AHEAD_SECONDS {
+    return html_response_no_store(
+      StatusCode::BAD_REQUEST,
+      render_sso_error(
+        "票据不合法",
+        "该地址不是工作台票据。请回到标书智能体重新打开工作台。",
+        &to,
+      ),
+    );
+  }
+
+  auth_model.exp = now + get_server_tokentimeout();
+  let authorization = match get_token_by_auth_model(&auth_model) {
+    Ok(authorization) => authorization,
+    Err(err) => {
+      return html_response_no_store(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        render_sso_error("无法进入工作台", &format!("登录态签发失败: {err}"), &to),
+      );
+    },
+  };
+
+  html_response_no_store(
+    StatusCode::OK,
+    render_seed_page(&authorization, &auth_model, &to),
+  )
+}
+
+/// 落地页失败时的兜底页：3 秒后自动回工作台（没有登录态就落到它自己的登录页）。
+///
+/// 为什么要自动跳：iframe 里卡着一张错误页时用户只会觉得"工作台坏了"，
+/// 面板虽然能点「刷新」，但他不知道要那么做。回落到登录页至少还能继续用。
+fn render_sso_error(
+  title: &str,
+  message: &str,
+  to: &str,
+) -> String {
+  let title = escape_html(title);
+  let message = escape_html(message);
+  let target = serde_json::to_string(to)
+    .unwrap_or_else(|_| "\"/\"".to_owned())
+    .replace('<', "\\u003c");
+  format!(
+    r#"<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>{title}</title>
+<style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f4f1eb;font-family:"Segoe UI","PingFang SC",sans-serif;color:#1f1a15}}
+main{{max-width:560px;background:#fff;border:1px solid #d8ccb8;border-radius:24px;padding:28px 30px;box-shadow:0 20px 60px rgba(78,52,27,.08)}}
+h1{{margin:0 0 12px;font-size:22px}}
+p{{margin:0 0 8px;color:#675c52;line-height:1.7}}
+small{{color:#8b8175}}
+</style>
+</head>
+<body>
+<main>
+<h1>{title}</h1>
+<p>{message}</p>
+<p><small>3 秒后自动返回工作台。</small></p>
+</main>
+<script>
+setTimeout(function () {{ location.replace({target}); }}, 3000);
+</script>
+</body>
+</html>"#
+  )
+}
+
+/// 只接受站内相对路径，别把落地页变成开放跳转。
+fn safe_redirect_path(raw: Option<&str>) -> String {
+  let raw = raw.unwrap_or("").trim();
+  let allowed = raw.starts_with('/')
+    && !raw.starts_with("//")
+    && !raw.contains('\\')
+    && raw.len() <= 512
+    && !raw.chars().any(char::is_whitespace);
+  if allowed { raw.to_owned() } else { "/".to_owned() }
+}
+
+/// 把登录态写进 localStorage 的落地页。
+///
+/// 这五个 key 是 pc 端 `useStorage` 的存储键（`pc/src/store/usr.ts`），
+/// `pc/src/layout/Login.vue` 登录成功后做的也是同样五个赋值 + 刷新页面：
+/// 写完之后工作台就是已登录，不需要再走一遍登录表单。
+///
+/// `useStorage` 的默认值是空串，走的是 string 序列化，所以这里写**裸串**，不能 JSON.stringify。
+fn render_seed_page(
+  authorization: &str,
+  auth_model: &AuthModel,
+  to: &str,
+) -> String {
+  // username 是后加到 AuthModel 上的可选字段（旧 token 没有），用 lbl 兜底，
+  // 否则 usrStore.isAdmin() 之类的判断会因为拿不到账号而失效。
+  let username = auth_model.username
+    .clone()
+    .unwrap_or_else(|| auth_model.lbl.clone().unwrap_or_default());
+  // JSON 是 JS 的子集，直接内联；把 `<` 转义掉，避免用户名里出现 </script> 截断脚本块。
+  let state = json!({
+    "authorization": authorization,
+    "usr_id": auth_model.id,
+    "username": username,
+    "tenant_id": auth_model.tenant_id,
+    "lang": auth_model.lang.clone().unwrap_or_default(),
+  })
+  .to_string()
+  .replace('<', "\\u003c");
+  let target = serde_json::to_string(to)
+    .unwrap_or_else(|_| "\"/\"".to_owned())
+    .replace('<', "\\u003c");
+
+  format!(
+    r#"<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>正在进入工作台</title>
+<style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f4f1eb;font-family:"Segoe UI","PingFang SC",sans-serif;color:#1f1a15}}
+main{{max-width:560px;background:#fff;border:1px solid #d8ccb8;border-radius:24px;padding:28px 30px;box-shadow:0 20px 60px rgba(78,52,27,.08)}}
+h1{{margin:0 0 12px;font-size:22px}}
+p{{margin:0;color:#675c52;line-height:1.7}}
+</style>
+</head>
+<body>
+<main>
+<h1>正在进入工作台</h1>
+<p id="hint">正在同步登录状态……</p>
+</main>
+<script>
+(function () {{
+  var state = {state};
+  var target = {target};
+  try {{
+    localStorage.setItem("store.usr.authorization", state.authorization);
+    localStorage.setItem("store.usr.usr_id", state.usr_id);
+    localStorage.setItem("store.usr.username", state.username);
+    localStorage.setItem("store.usr.tenant_id", state.tenant_id);
+    localStorage.setItem("store.usr.lang", state.lang);
+    localStorage.removeItem("store.usr.loginInfo");
+    try {{ history.replaceState(null, "", "/"); }} catch (e) {{}}
+    location.replace(target);
+  }} catch (err) {{
+    document.getElementById("hint").textContent =
+      "写入登录状态失败：" + err + "，请回到标书智能体重试。";
+  }}
+}})();
+</script>
+</body>
+</html>"#
+  )
+}
+
+fn html_response_no_store(
+  status: StatusCode,
+  html: String,
+) -> Response {
+  let mut response = html_response(status, html);
+  response.headers_mut().insert(
+    header::CACHE_CONTROL,
+    HeaderValue::from_static("no-store, must-revalidate"),
+  );
+  response
 }
 
 fn get_now_sec() -> i64 {
