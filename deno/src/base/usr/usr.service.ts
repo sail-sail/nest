@@ -197,6 +197,8 @@ export async function login(
     org_id,
     tenant_id,
     lang,
+    lbl: usr_info_model.lbl,
+    username: usr_info_model.username,
   });
   const role_ids = usr_info_model.role_ids || [ ];
   const role_codes = await findCodesByIdsRole(

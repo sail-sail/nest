@@ -27,6 +27,7 @@ export async function getTokenByUsrId(
     await findByIdUsr(usr_id),
   );
   const username = usr_model.username;
+  const lbl = usr_model.lbl;
   
   if (!tenant_id) {
     tenant_id = usr_model.tenant_id;
@@ -41,6 +42,8 @@ export async function getTokenByUsrId(
     org_id,
     tenant_id,
     lang,
+    lbl,
+    username,
   });
   
   return {

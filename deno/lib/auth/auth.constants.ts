@@ -21,6 +21,8 @@ export interface AuthModel extends JWTPayload {
   tenant_id: TenantId;
   org_id?: OrgId;
   lang: string;
+  lbl?: string;
+  username?: string;
 }
 export async function getPassword(str?: string | null): Promise<string> {
   if (!str) return "";
