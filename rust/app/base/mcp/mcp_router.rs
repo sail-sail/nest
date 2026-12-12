@@ -8,6 +8,7 @@ use super::mcp_model::{
   OAuthRegisterInput,
   OAuthRevokeForm,
   OAuthTokenForm,
+  SsoQuery,
 };
 use super::mcp_resful;
 
@@ -86,4 +87,18 @@ pub async fn oauth_revoke(
   Form(form): Form<OAuthRevokeForm>,
 ) -> Result<Response> {
   mcp_resful::oauth_revoke(req, form).await
+}
+
+#[handler]
+pub async fn sso_ticket(
+  req: &Request,
+) -> Result<Response> {
+  mcp_resful::sso_ticket(req).await
+}
+
+#[handler]
+pub async fn sso_page(
+  Query(query): Query<SsoQuery>,
+) -> Result<Response> {
+  mcp_resful::sso_page(query).await
 }

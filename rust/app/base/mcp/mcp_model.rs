@@ -176,3 +176,15 @@ pub struct OAuthRegisterInput {
   #[serde(default)]
   pub client_uri: Option<String>,
 }
+
+/// 工作台单点登录落地页的入参。
+///
+/// `ticket` 是 `/sso/ticket` 用 MCP access_token 换来的短命票据（JWT，2 分钟）；
+/// `to` 是写入登录态之后要跳回的站内路径，默认 `/`（工作台可能部署在子路径下）。
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SsoQuery {
+  #[serde(default)]
+  pub ticket: Option<String>,
+  #[serde(default)]
+  pub to: Option<String>,
+}
