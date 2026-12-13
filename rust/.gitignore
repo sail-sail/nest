@@ -12,6 +12,9 @@ Cargo.lock
 npm-debug.log
 *.log
 
+# 开发期母进程的运行目录（server.log / restart 触发文件）
+.dev/
+
 # 构建和缓存目录
 dist/
 build/
