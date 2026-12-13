@@ -123,6 +123,13 @@ pub fn register_routes(app: Route) -> Route {
       .options(base::mcp::mcp_router::mcp_options),
   );
 
+  // MCP Apps widget 运行时, 由 resources/read 返回的 HTML 跨域加载
+  app = app.at(
+    "/mcp/ui/ext-apps.js",
+    get(base::mcp::mcp_router::widget_runtime)
+      .options(base::mcp::mcp_router::mcp_options),
+  );
+
   app
 }
 

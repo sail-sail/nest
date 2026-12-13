@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <!--
+    CSP: host 会用资源 _meta.ui.csp 注入一份等价策略, 这里同步声明一份方便本地直接预览。
+    __RUST_ORIGIN__ 由 resources/read 在返回时替换成对外基地址, 用于加载 widget 运行时。
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'unsafe-inline' __RUST_ORIGIN__; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src __RUST_ORIGIN__; base-uri 'none'; form-action 'none'" />
+  <title>查询结果</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#ffffff, #1b1b1f);
+      --bg-soft: light-dark(#f6f7f9, #23232a);
+      --border: light-dark(#e3e5e9, #34343d);
+      --fg: light-dark(#1f2328, #e6e6ec);
+      --fg-dim: light-dark(#656d76, #9aa0aa);
+      --accent: light-dark(#1a6fe8, #6ea8fe);
+      --danger: light-dark(#c0392b, #ff8177);
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      padding: 4px;
+    }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .head { padding: 10px 12px 8px; }
+    .head-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .title { font-weight: 600; font-size: 13px; }
+    .badge {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--fg-dim);
+      white-space: nowrap;
+    }
+    .badge.danger { color: var(--danger); border-color: var(--danger); }
+    .meta { margin-top: 4px; color: var(--fg-dim); font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .meta code { font-size: 12px; color: var(--fg); background: var(--bg-soft); padding: 0 4px; border-radius: 4px; }
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 12px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      font: inherit;
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--fg-dim);
+      cursor: pointer;
+    }
+    .tab.is-active { background: var(--bg-soft); border-color: var(--border); color: var(--fg); }
+    .spacer { flex: 1; }
+    .search {
+      font: inherit;
+      font-size: 12px;
+      width: 130px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+    }
+    .search:focus { outline: 1px solid var(--accent); }
+    .body { max-height: 420px; overflow: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    th, td {
+      text-align: left;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      white-space: nowrap;
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--bg-soft);
+      color: var(--fg-dim);
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      z-index: 1;
+    }
+    thead th:hover { color: var(--fg); }
+    tbody tr:hover { background: var(--bg-soft); }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.dim { color: var(--fg-dim); }
+    pre {
+      margin: 0;
+      padding: 10px 12px;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .kv { display: grid; grid-template-columns: minmax(90px, 34%) 1fr; gap: 0; font-size: 12px; }
+    .kv > div { padding: 6px 12px; border-bottom: 1px solid var(--border); }
+    .kv > div:nth-child(2n+1) { color: var(--fg-dim); background: var(--bg-soft); }
+    .foot {
+      padding: 8px 12px;
+      border-top: 1px solid var(--border);
+      color: var(--fg-dim);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .link {
+      font: inherit;
+      font-size: 12px;
+      color: var(--accent);
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+    }
+    .empty, .error { padding: 14px 12px; font-size: 12px; color: var(--fg-dim); }
+    .error { color: var(--danger); }
+    details { border-top: 1px solid var(--border); }
+    summary { padding: 8px 12px; font-size: 12px; color: var(--fg-dim); cursor: pointer; }
+    .loading { padding: 14px 12px; color: var(--fg-dim); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <div class="head-row">
+        <span class="title" id="title">查询结果</span>
+        <span class="badge" id="badge-rows" hidden></span>
+        <span class="badge danger" id="badge-errors" hidden></span>
+      </div>
+      <div class="meta" id="meta"></div>
+    </div>
+
+    <div class="tabs" id="tabs" hidden>
+      <button class="tab is-active" data-tab="table" type="button">表格</button>
+      <button class="tab" data-tab="json" type="button">JSON</button>
+      <div class="spacer"></div>
+      <input class="search" id="search" type="search" placeholder="筛选" hidden />
+    </div>
+
+    <div class="body" id="body">
+      <div class="loading">等待工具结果…</div>
+    </div>
+
+    <div class="foot" id="foot" hidden></div>
+  </div>
+
+  <script type="module">
+    // 对外基地址由 resources/read 注入, 用于加载 widget 运行时
+    const ORIGIN = "__RUST_ORIGIN__";
+    const PAGE_STEP = 50;
+    const MAX_COLUMNS = 24;
+
+    const state = {
+      tab: "table",
+      kind: "raw",
+      field: "",
+      rows: [],
+      columns: [],
+      object: null,
+      payload: null,
+      errors: [],
+      filter: "",
+      limit: PAGE_STEP,
+      sort: null,
+      tool: "",
+      toolInput: null,
+      jsonOverride: null,
+      loaded: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const el = {
+      title: $("title"),
+      badgeRows: $("badge-rows"),
+      badgeErrors: $("badge-errors"),
+      meta: $("meta"),
+      tabs: $("tabs"),
+      search: $("search"),
+      body: $("body"),
+      foot: $("foot"),
+    };
+
+    /* ---------- 基础格式化 ---------- */
+
+    function isPlainObject(value) {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+
+    function stringify(value) {
+      try {
+        return JSON.stringify(value);
+      } catch {
+        return String(value);
+      }
+    }
+
+    function shortJson(value) {
+      const text = stringify(value);
+      return text.length > 80 ? text.slice(0, 77) + "…" : text;
+    }
+
+    function cellText(value) {
+      if (value === null || value === undefined || value === "") {
+        return { text: "—", cls: "dim" };
+      }
+      if (typeof value === "number") {
+        return { text: String(value), cls: "num" };
+      }
+      if (typeof value === "boolean") {
+        return { text: value ? "是" : "否", cls: "" };
+      }
+      if (Array.isArray(value)) {
+        return { text: "[" + value.length + "]", cls: "dim" };
+      }
+      if (isPlainObject(value)) {
+        return { text: shortJson(value), cls: "dim" };
+      }
+      const text = String(value);
+      return { text, cls: text.length > 120 ? "dim" : "" };
+    }
+
+    function formatCellValue(value) {
+      if (value === null || value === undefined) return "";
+      if (typeof value === "object") return shortJson(value);
+      return String(value);
+    }
+
+    /* ---------- 结果解析 ---------- */
+
+    function parseTextPayload(result) {
+      const blocks = Array.isArray(result?.content) ? result.content : [];
+      for (const block of blocks) {
+        if (block && block.type === "text" && typeof block.text === "string") {
+          try {
+            return JSON.parse(block.text);
+          } catch {
+            return { text: block.text };
+          }
+        }
+      }
+      return null;
+    }
+
+    function extract(result) {
+      const payload = isPlainObject(result?.structuredContent)
+        ? result.structuredContent
+        : parseTextPayload(result);
+      const errors = Array.isArray(payload?.errors) ? payload.errors : [];
+      const data = payload?.data;
+
+      if (Array.isArray(data)) {
+        return { kind: "rows", field: "", rows: data, payload, errors };
+      }
+
+      if (isPlainObject(data)) {
+        for (const [field, value] of Object.entries(data)) {
+          if (Array.isArray(value)) {
+            return { kind: "rows", field, rows: value, payload, errors };
+          }
+        }
+        const entries = Object.entries(data);
+        if (entries.length === 1 && isPlainObject(entries[0][1])) {
+          return { kind: "object", field: entries[0][0], object: entries[0][1], payload, errors };
+        }
+        if (entries.length > 0) {
+          return { kind: "object", field: "", object: data, payload, errors };
+        }
+      }
+
+      return { kind: "raw", payload, errors };
+    }
+
+    function normalizeRows(rows) {
+      return rows.map((row) => (isPlainObject(row) ? row : { value: row }));
+    }
+
+    function collectColumns(rows) {
+      const seen = new Set();
+      for (const row of rows.slice(0, 60)) {
+        for (const key of Object.keys(row)) {
+          seen.add(key);
+          if (seen.size >= MAX_COLUMNS) return [...seen];
+        }
+      }
+      return [...seen];
+    }
+
+    /* ---------- 渲染 ---------- */
+
+    function renderHead() {
+      const title = state.tool ? state.tool : "查询结果";
+      el.title.textContent = state.kind === "rows" && state.field
+        ? title + " · " + state.field
+        : title;
+
+      const parts = [];
+      if (state.kind === "rows") {
+        parts.push("共 " + state.rows.length + " 行");
+        if (state.field) parts.push("字段 <code>" + escapeHtml(state.field) + "</code>");
+      } else if (state.kind === "object") {
+        parts.push("单条记录");
+        if (state.field) parts.push("字段 <code>" + escapeHtml(state.field) + "</code>");
+      }
+      const guards = Array.isArray(state.payload?.pageGuards) ? state.payload.pageGuards : [];
+      for (const guard of guards) {
+        if (guard && guard.field) {
+          parts.push("分页 <code>" + escapeHtml(guard.field) + "</code> 生效, pgSize=" + (guard.appliedPgSize ?? "-"));
+        }
+      }
+      el.meta.innerHTML = parts.join(" · ");
+
+      el.badgeRows.hidden = state.kind !== "rows";
+      if (!el.badgeRows.hidden) el.badgeRows.textContent = state.rows.length + " 行";
+
+      el.badgeErrors.hidden = state.errors.length === 0;
+      if (!el.badgeErrors.hidden) el.badgeErrors.textContent = state.errors.length + " 个错误";
+    }
+
+    function escapeHtml(text) {
+      return String(text)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function filteredRows() {
+      let rows = state.rows;
+      if (state.filter) {
+        const needle = state.filter.toLowerCase();
+        rows = rows.filter((row) => stringify(row).toLowerCase().includes(needle));
+      }
+      if (state.sort) {
+        const { column, desc } = state.sort;
+        rows = [...rows].sort((a, b) => {
+          const left = a[column];
+          const right = b[column];
+          const bothNumber = typeof left === "number" && typeof right === "number";
+          const cmp = bothNumber
+            ? left - right
+            : String(formatCellValue(left)).localeCompare(String(formatCellValue(right)), "zh-CN");
+          return desc ? -cmp : cmp;
+        });
+      }
+      return rows;
+    }
+
+    function renderTable() {
+      const rows = filteredRows();
+      if (rows.length === 0) {
+        el.body.innerHTML = '<div class="empty">没有可展示的数据行</div>';
+        el.foot.hidden = true;
+        return;
+      }
+
+      const columns = collectColumns(rows);
+      const visible = rows.slice(0, state.limit);
+
+      const head = columns.map((column) => {
+        const marker = state.sort?.column === column ? (state.sort.desc ? " ↓" : " ↑") : "";
+        return '<th data-column="' + escapeHtml(column) + '">' + escapeHtml(column) + marker + "</th>";
+      }).join("");
+
+      const body = visible.map((row, index) => {
+        const cells = columns.map((column) => {
+          const { text, cls } = cellText(row[column]);
+          const title = text.length > 40 ? ' title="' + escapeHtml(text) + '"' : "";
+          return '<td class="' + cls + '"' + title + ">" + escapeHtml(text) + "</td>";
+        }).join("");
+        return '<tr data-index="' + index + '">' + cells + "</tr>";
+      }).join("");
+
+      el.body.innerHTML = "<table><thead><tr>" + head + "</tr></thead><tbody>" + body + "</tbody></table>";
+      renderFoot(rows.length, visible.length);
+    }
+
+    function renderFoot(total, shown) {
+      el.foot.hidden = false;
+      const parts = ["已显示 " + shown + " / " + total + " 行"];
+      if (shown < total) {
+        parts.push('<button class="link" id="more" type="button">再显示 ' + PAGE_STEP + " 行</button>");
+      }
+      if (total < state.rows.length) {
+        parts.push('<button class="link" id="clear-filter" type="button">清除筛选</button>');
+      }
+      el.foot.innerHTML = parts.join("");
+      const more = $("more");
+      if (more) more.onclick = () => { state.limit += PAGE_STEP; renderTable(); };
+      const clear = $("clear-filter");
+      if (clear) clear.onclick = () => { state.filter = ""; el.search.value = ""; state.limit = PAGE_STEP; renderTable(); };
+    }
+
+    function renderObject() {
+      const entries = Object.entries(state.object ?? {});
+      if (entries.length === 0) {
+        el.body.innerHTML = '<div class="empty">没有可展示的字段</div>';
+        return;
+      }
+      const html = entries.map(([key, value]) => {
+        const { text } = cellText(value);
+        return "<div>" + escapeHtml(key) + "</div><div>" + escapeHtml(text) + "</div>";
+      }).join("");
+      el.body.innerHTML = '<div class="kv">' + html + "</div>";
+      el.foot.hidden = true;
+    }
+
+    function renderJson() {
+      const source = state.jsonOverride ?? state.payload ?? {};
+      const text = JSON.stringify(source, null, 2) ?? "";
+      const safe = text.length > 200000 ? text.slice(0, 200000) + "\n…(已截断)" : text;
+      el.body.innerHTML = "<pre>" + escapeHtml(safe) + "</pre>";
+      el.foot.hidden = true;
+    }
+
+    function renderErrors() {
+      if (state.errors.length === 0) return;
+      const items = state.errors.map((error) => {
+        const message = error?.message ? String(error.message) : stringify(error);
+        const path = Array.isArray(error?.path) ? " (" + error.path.join(".") + ")" : "";
+        return "<div>· " + escapeHtml(message + path) + "</div>";
+      }).join("");
+      const block = document.createElement("details");
+      block.open = true;
+      block.innerHTML = '<summary class="error">执行返回 ' + state.errors.length + " 个错误</summary><div class=\"error\">" + items + "</div>";
+      el.body.prepend(block);
+    }
+
+    function render() {
+      if (!state.loaded) {
+        el.body.innerHTML = '<div class="loading">等待工具结果…</div>';
+        return;
+      }
+
+      renderHead();
+      el.tabs.hidden = false;
+      el.search.hidden = state.kind !== "rows";
+
+      if (state.tab === "json") {
+        renderJson();
+      } else if (state.kind === "rows") {
+        renderTable();
+      } else if (state.kind === "object") {
+        renderObject();
+      } else {
+        el.body.innerHTML = '<div class="empty">该结果没有可识别的数据, 切到 JSON 查看原文</div>';
+        el.foot.hidden = true;
+      }
+
+      renderErrors();
+    }
+
+    function applyResult(result) {
+      const extracted = extract(result);
+      state.kind = extracted.kind;
+      state.field = extracted.field ?? "";
+      state.rows = extracted.kind === "rows" ? normalizeRows(extracted.rows) : [];
+      state.object = extracted.object ?? null;
+      state.payload = extracted.payload;
+      state.errors = extracted.errors;
+      state.limit = PAGE_STEP;
+      state.sort = null;
+      state.filter = "";
+      state.jsonOverride = null;
+      state.loaded = true;
+      el.search.value = "";
+      render();
+    }
+
+    /* ---------- 交互 ---------- */
+
+    el.tabs.addEventListener("click", (event) => {
+      const tab = event.target.closest("[data-tab]");
+      if (!tab) return;
+      state.tab = tab.dataset.tab;
+      if (state.tab === "table") state.jsonOverride = null;
+      for (const node of el.tabs.querySelectorAll("[data-tab]")) {
+        node.classList.toggle("is-active", node === tab);
+      }
+      render();
+    });
+
+    el.search.addEventListener("input", (event) => {
+      state.filter = event.target.value.trim();
+      state.limit = PAGE_STEP;
+      renderTable();
+    });
+
+    el.body.addEventListener("click", (event) => {
+      const th = event.target.closest("th[data-column]");
+      if (th) {
+        const column = th.dataset.column;
+        state.sort = state.sort?.column === column
+          ? { column, desc: !state.sort.desc }
+          : { column, desc: false };
+        renderTable();
+        return;
+      }
+      const tr = event.target.closest("tbody tr[data-index]");
+      if (tr) {
+        const rows = filteredRows().slice(0, state.limit);
+        const row = rows[Number(tr.dataset.index)];
+        if (row) {
+          state.tab = "json";
+          state.jsonOverride = row;
+          for (const node of el.tabs.querySelectorAll("[data-tab]")) {
+            node.classList.toggle("is-active", node.dataset.tab === "json");
+          }
+          renderJson();
+        }
+      }
+    });
+
+    /* ---------- 主题 ---------- */
+
+    function applyTheme(theme) {
+      if (!theme) return;
+      document.documentElement.setAttribute("data-theme", theme);
+      document.documentElement.style.colorScheme = theme;
+    }
+
+    /* ---------- 启动 ---------- */
+
+    async function boot() {
+      let App;
+      try {
+        ({ App } = await import(ORIGIN + "/mcp/ui/ext-apps.js"));
+      } catch (error) {
+        el.body.innerHTML =
+          '<div class="error">widget 运行时加载失败: ' + escapeHtml(String(error)) +
+          "<br />请确认对外基地址 " + escapeHtml(ORIGIN) + " 在浏览器里可达 (后端可用 mcp_public_base_url 指定)。</div>";
+        return;
+      }
+
+      const app = new App({ name: "rust-graphql-result", version: "1.0.0", autoResize: true });
+
+      app.ontoolinput = (input) => {
+        state.toolInput = input;
+        if (isPlainObject(input) && typeof input.query === "string") {
+          state.tool = operationLabel(input.query);
+          el.title.textContent = state.tool;
+        }
+      };
+
+      app.ontoolresult = (result) => applyResult(result);
+
+      app.onhostcontextchanged = (context) => {
+        applyTheme(context?.theme);
+        if (context?.toolInfo?.name) {
+          state.tool = context.toolInfo.name;
+          renderHead();
+        }
+      };
+
+      await app.connect();
+      applyTheme(app.hostContext?.theme);
+      if (app.hostContext?.toolInfo?.name) {
+        state.tool = app.hostContext.toolInfo.name;
+        renderHead();
+      }
+    }
+
+    // 从 GraphQL 文本里取第一个操作名, 用作标题
+    function operationLabel(query) {
+      const match = query.match(/\b(query|mutation|subscription)\b/i);
+      if (!match) return "GraphQL";
+      return match[1].toLowerCase() === "mutation" ? "数据写入" : "数据查询";
+    }
+
+    boot();
+  </script>
+</body>
+</html>

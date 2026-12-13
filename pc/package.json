@@ -16,7 +16,8 @@
     "codegen": "cd .. && npm run codegen",
     "sql": "cd ../codegen && node --experimental-strip-types src/util/npmSql.ts",
     "preinstall": "npx only-allow pnpm",
-    "postinstall": "node src/utils/postinstall.js"
+    "postinstall": "node src/utils/postinstall.js",
+    "gen:openui": "node --experimental-strip-types scripts/gen-openui-prompt.ts"
   },
   "dependencies": {
     "@eigenpal/docx-editor-i18n": "1.9.0",
@@ -30,6 +31,7 @@
     "@jsquash/resize": "2.1.1",
     "@jsquash/webp": "1.5.0",
     "@opentiny/fluent-editor": "3.25.12",
+    "@openuidev/vue-lang": "1.3.0",
     "@page-agent/core": "1.12.4",
     "@page-agent/page-controller": "1.12.4",
     "@qr-x/vue": "1.1.1",
@@ -74,6 +76,7 @@
   },
   "devDependencies": {
     "@file-viewer/vite-plugin": "3.4.0",
+    "@openuidev/lang-core": "1.3.0",
     "@plugin-web-update-notification/vite": "2.2.0",
     "@types/file-saver": "2.0.7",
     "@types/node": "26.6.12",
