@@ -2068,19 +2068,19 @@ pub async fn find_all_<#=table#>(
   let where_query = get_where_query(&mut args, search.as_ref(), options.as_ref())<#=whereQueryIsAsync ? ".await" : ""#>?;
   
   let mut sort = sort.unwrap_or_default();<#
+  // 排序方向只认 ascending/descending, 直接映射成 Rust 变体; 其它值报错, 避免静默变成升序
+  const genSortOrder = (order, name) => {
+    if (order === "ascending") {
+      return "SortOrderEnum::Asc";
+    }
+    if (order === "descending") {
+      return "SortOrderEnum::Desc";
+    }
+    throw new Error(`排序配置 ${ name } 的 order 只能是 ascending 或 descending, 实际为 ${ JSON.stringify(order) }`);
+  };
   if (opts?.defaultSort) {
     const prop = opts?.defaultSort.prop;
-    let order = "asc";
-    if (opts?.defaultSort.order === "ascending") {
-      order = "asc";
-    } else if (opts?.defaultSort.order === "descending") {
-      order = "desc";
-    }
-    if (order === "asc") {
-      order = "SortOrderEnum::Asc";
-    } else if (order === "desc") {
-      order = "SortOrderEnum::Desc";
-    }
+    const order = genSortOrder(opts?.defaultSort.order, `defaultSort.${ prop }`);
   #>
   
   if !sort.iter().any(|item| item.prop == "<#=prop#>") {
@@ -2095,23 +2095,15 @@ pub async fn find_all_<#=table#>(
   for (let i = 0; i < secondSorts.length; i++) {
     const secondSort = secondSorts[i];
     const prop = secondSort.prop;
-    let order = "asc";
-    if (secondSort.order === "ascending") {
-      order = "asc";
-    } else if (secondSort.order === "descending") {
-      order = "desc";
-    }
-    if (order === "asc") {
-      order = "SortOrderEnum::Asc";
-    } else if (order === "desc") {
-      order = "SortOrderEnum::Desc";
-    }
+    const order = genSortOrder(secondSort.order, `secondSorts[${ i }].${ prop }`);
   #>
   
-  sort.push(SortInput {
-    prop: "<#=prop#>".into(),
-    order: <#=order#>,
-  });<#
+  if !sort.iter().any(|item| item.prop == "<#=prop#>") {
+    sort.push(SortInput {
+      prop: "<#=prop#>".into(),
+      order: <#=order#>,
+    });
+  }<#
   }
   #><#
   if (hasCreateTime && opts?.defaultSort.prop !== "create_time") {
@@ -2125,6 +2117,13 @@ pub async fn find_all_<#=table#>(
   }<#
   }
   #>
+  
+  // 主排序值重复时用 id 兜底定序, 保证 limit/offset 翻页不重复不漏行
+  let id_sort_order = sort.first().map(|item| item.order).unwrap_or_default();
+  sort.push(SortInput {
+    prop: "t.id".into(),
+    order: id_sort_order,
+  });
   
   let order_by_query = get_order_by_query(Some(sort));
   let is_result_limit = page.as_ref()
