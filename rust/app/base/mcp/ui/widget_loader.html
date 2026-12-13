@@ -7,7 +7,7 @@
     __RUST_CSP_DOMAINS__ 是本服务 + 前端入口的 origin, 由 resources/read 注入。
   -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'unsafe-inline' __RUST_CSP_DOMAINS__; style-src 'unsafe-inline'; img-src 'self' data: blob: __RUST_CSP_DOMAINS__; font-src __RUST_CSP_DOMAINS__; connect-src __RUST_CSP_DOMAINS__; base-uri 'none'; form-action 'none'" />
+        content="default-src 'none'; script-src 'unsafe-inline' __RUST_CSP_DOMAINS__; style-src 'unsafe-inline' __RUST_CSP_DOMAINS__; img-src 'self' data: blob: __RUST_CSP_DOMAINS__; font-src __RUST_CSP_DOMAINS__; connect-src __RUST_CSP_DOMAINS__; base-uri 'none'; form-action 'none'" />
   <title>查询结果</title>
   <style>
     html { color-scheme: light dark; }
@@ -41,6 +41,17 @@
   <script type="module">
     const ORIGIN = "__RUST_ORIGIN__";
     const ENTRY = "__RUST_ENTRY__";
+
+    // 构建产物把样式拆成与入口同名的 .css(dev 下由 vite 注入, 这里 404 不影响)
+    {
+      const href = ENTRY.replace(/\.(m?[jt]s)$/, ".css");
+      if (href !== ENTRY) {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = href;
+        document.head.appendChild(link);
+      }
+    }
     const root = document.getElementById("rust-root");
 
     let handle = null;

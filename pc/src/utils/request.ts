@@ -4,20 +4,11 @@ import useUsrStore from "../store/usr.ts";
 import useIndexStore from "../store/index.ts";
 import { saveAs } from "../compositions/download.ts";
 
-/**
- * 请求基地址。
- *
- * 主应用跑在同源下, 留空即可; MCP App 的 widget 在沙箱 iframe 里, 相对地址会落到
- * host 的代理上, 那边由 `setBaseURL(origin)` 改成服务的绝对地址。
- *
- * 必须是 `export let`: `graphql.ts` 用 `export { baseURL }` 再导出这个 live binding,
- * 去掉 export 会让整个模块图在 ESM 里报 "does not provide an export named 'baseURL'"。
- */
-export let baseURL = "";
+// 基地址单独成模块: widget 只引它就能改地址, 不用把整个 request.ts 的依赖链
+// (WxWorkUtil → store/tabs → router → layout)带进 iframe 产物
+import { baseURL } from "./base-url.ts";
 
-export function setBaseURL(value: string) {
-  baseURL = value.replace(/\/+$/, "");
-}
+export { baseURL, setBaseURL } from "./base-url.ts";
 
 export async function request<T>(
   config: {
