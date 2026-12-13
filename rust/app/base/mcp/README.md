@@ -62,9 +62,12 @@
 ## 已提供的 MCP tools
 
 - `session_me`: 查看当前登录态和 token 相关信息
+- `session_authorization`: 现签一个当前登录态的新 JWT（裸 token），给 widget、页面脚本这类发不了自定义请求头的地方用；权限与正常请求一致，有效期按 `server_tokentimeout`
 - `schema_search`: 搜索当前服务的 GraphQL schema，定位 Query、Mutation、Input、返回类型和字段签名；会过滤 `findOneOk*` / `findByIdOk*` / `findByIdsOk*`、`getFieldComments*` 和 `*FieldComment`
 - `schema_get`: 按类型名精确返回完整 SDL，适合在搜索后查看某个类型的完整定义；过大的聚合类型会直接拒绝返回
 - `graphql_execute`: 直接在进程内执行 GraphQL query / mutation；顶层 `findAll*` 缺 `page` 会拒绝执行，`pgSize` 缺省按 20，超过 2000 自动降到 2000
+- `rest_call`: 调用 openapi 描述的 HTTP 接口，method 与 path 先用 `schema_search` 且 `source=rest` 查
+- `ui_render`: 把 OpenUI Lang 画成宿主里的界面（渲染成 pc 的真实组件）；`lang` 只能引用签名表里的组件，数据先用 `graphql_execute` 查真
 - `oss_upload`: 上传附件
 - `oss_download_url`: 生成附件下载链接
 - `oss_image_url`: 生成图片预览链接
@@ -76,7 +79,8 @@
 3. 已经定位到精确类型名后，用 `schema_get` 拉该类型的完整 SDL
 4. 如果是 `findAll*` 列表查询，务必显式传 `page: { pgOffset, pgSize, isResultLimit: true }`；缺 page 会被直接拒绝，`pgSize` 缺省按 20、超过 2000 自动降到 2000，并优先先查对应的 `findCount*`
 5. 再用 `graphql_execute` 调试业务接口
-6. 附件相关场景再调用 `oss_*`
+6. 要把结果画成界面时，把真实数据写进 OpenUI Lang，交给 `ui_render`；组件签名表就在它的工具描述里
+7. 附件相关场景再调用 `oss_*`
 
 ## MCP Apps（widget 渲染）
 

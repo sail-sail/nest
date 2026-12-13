@@ -1,5 +1,11 @@
 <template>
   <div class="rust-widget">
+    <div v-if="openuiLang" class="rust-openui">
+      <Renderer :response="openuiLang" :library="library" @error="onOpenUiError" />
+      <p v-if="openuiErrorText" class="rust-state is-error">{{ openuiErrorText }}</p>
+    </div>
+
+    <template v-else>
     <div class="rust-head">
       <span class="rust-title">{{ title }}</span>
       <span v-if="kind === 'rows'" class="rust-badge">{{ rows.length }} 行</span>
@@ -64,11 +70,15 @@
         </template>
       </div>
     </section>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import { Renderer, type OpenUIError } from "@openuidev/vue-lang";
 import { computed, inject, ref, type Ref } from "vue";
+
+import { library } from "./openui/library";
 
 type CallTool = (name: string, args?: Record<string, unknown>) => Promise<unknown>;
 type Resource = { result: Ref<unknown>; theme: Ref<string | undefined>; callTool?: CallTool };
@@ -140,6 +150,24 @@ const errorCount = computed(() => {
   const errors = payload.value?.errors;
   return Array.isArray(errors) ? errors.length : 0;
 });
+
+/* ---------- OpenUI Lang 通道 ---------- */
+
+/** `ui_render` 的 structuredContent 是 { lang }, 有它就画界面, 否则回落到表格 */
+const openuiLang = computed<string | null>(() => {
+  const lang = (payload.value as any)?.lang;
+  return typeof lang === "string" && lang.trim() ? lang : null;
+});
+
+const openuiErrorText = ref("");
+
+/** 解析错误直接摆出来: 完整结果已返回, 没有再回传模型纠正的机会 */
+function onOpenUiError(errors: OpenUIError[]) {
+  const list = errors.filter((item) => item.severity !== "warning");
+  openuiErrorText.value = list.length
+    ? `界面有 ${list.length} 处问题, 已跳过: ${list.slice(0, 2).map((item) => item.message).join("; ")}`
+    : "";
+}
 
 const extracted = computed(() => {
   const data = payload.value?.data;
@@ -318,7 +346,7 @@ function closeDetail() {
 
 <style scoped>
 .rust-widget {
-  color-scheme: light dark;
+  /* 不要写 color-scheme: light dark — 那会让 light-dark() 跟系统偏好而不是宿主主题 */
   --bg: light-dark(#ffffff, #1b1b1f);
   --bg-soft: light-dark(#f6f7f9, #23232a);
   --border: light-dark(#e3e5e9, #34343d);
@@ -329,6 +357,15 @@ function closeDetail() {
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
+}
+
+.rust-openui {
+  padding: 12px;
+  max-height: 560px;
+  overflow: auto;
+  /* 文字颜色跟 Element Plus 主题走, 不要继承宿主页面 */
+  color: var(--el-text-color-primary);
+  font-size: 13px;
 }
 
 .rust-head {

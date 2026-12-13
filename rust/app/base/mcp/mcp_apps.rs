@@ -51,11 +51,12 @@ pub fn widget_entry() -> Option<String> {
 
 /// 工具名 -> widget 资源 URI
 ///
-/// 目前只给 `graphql_execute` 挂 widget: 它是数据面唯一的结果出口, 挂在这里
-/// 不需要新增工具, 也不会改变任何工具签名。
+/// 两个工具共用一个 widget: `graphql_execute` 出查询结果, `ui_render` 出 OpenUI
+/// Lang 描述的界面, 由同一个前端入口按载荷形状分流。挂在这里不需要新增业务接口,
+/// 也不会改变任何工具签名。
 pub fn tool_resource_uri(tool_name: &str) -> Option<&'static str> {
   match tool_name {
-    "graphql_execute" => Some(GRAPHQL_RESULT_URI),
+    "graphql_execute" | "ui_render" => Some(GRAPHQL_RESULT_URI),
     _ => None,
   }
 }
@@ -74,8 +75,11 @@ pub fn tool_meta(tool_name: &str) -> Option<MetaObject> {
 /// widget 主要由工具元数据发现, 这里列出来只为调试和第三方 host 兜底
 pub fn ui_resources() -> Vec<Resource> {
   let mut resource = Resource::new(GRAPHQL_RESULT_URI, "graphql_result");
-  resource.title = Some("查询结果".to_owned());
-  resource.description = Some("把 graphql_execute 的返回渲染成可筛选、可排序的表格".to_owned());
+  resource.title = Some("查询结果与界面".to_owned());
+  resource.description = Some(
+    "把 graphql_execute 的返回渲染成可筛选排序的表格, 或把 ui_render 的 OpenUI Lang 渲染成系统界面"
+      .to_owned(),
+  );
   resource.mime_type = Some(UI_MIME_TYPE.to_owned());
   vec![resource]
 }
@@ -204,6 +208,7 @@ mod tests {
   #[test]
   fn graphql_execute_has_widget() {
     assert_eq!(tool_resource_uri("graphql_execute"), Some(GRAPHQL_RESULT_URI));
+    assert_eq!(tool_resource_uri("ui_render"), Some(GRAPHQL_RESULT_URI));
     assert!(tool_resource_uri("schema_search").is_none());
     let meta = tool_meta("graphql_execute").expect("meta");
     assert_eq!(
