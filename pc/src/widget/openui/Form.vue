@@ -95,7 +95,14 @@ async function submit() {
 .oi-form { border: 1px solid var(--el-border-color-lighter); border-radius: 8px; overflow: hidden; }
 .oi-form-title { padding: 8px 12px; font-size: 12px; font-weight: 500; background: var(--el-fill-color-light); border-bottom: 1px solid var(--el-border-color-lighter); }
 .oi-form-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
-.oi-form-children { display: flex; flex-direction: column; gap: 10px; }
+/* 容器通常有 ~950px 宽: 字段按 320px 起排, 自动落成两列, 不再让 8 个字段竖成一列 */
+.oi-form-children {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 10px 14px;
+}
+/* 说明性文字/分隔线之类要占满整行 */
+.oi-form-children > :deep(.oi-text) { grid-column: 1 / -1; }
 .oi-form-tip { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); }
 .oi-form-msg { margin: 0; font-size: 12px; color: var(--el-color-success); word-break: break-all; }
 .oi-form-msg.is-error { color: var(--el-color-danger); }

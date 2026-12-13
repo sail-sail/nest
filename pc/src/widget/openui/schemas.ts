@@ -72,14 +72,14 @@ export const EntityFieldSchema = z.object({
 
 export const DateFieldSchema = z.object({
   ...FieldBase,
-  type: z.enum(["date", "datetime", "daterange", "month"]).optional().describe("默认 date"),
   value: z.string().optional().describe("初始值, 如 2026-12-13"),
+  type: z.enum(["date", "datetime", "daterange", "month"]).optional().describe("默认 date"),
 });
 
 export const TextFieldSchema = z.object({
   ...FieldBase,
-  placeholder: z.string().optional(),
   value: z.string().optional().describe("初始值"),
+  placeholder: z.string().optional(),
 });
 
 export const SelectFieldSchema = z.object({
@@ -88,14 +88,14 @@ export const SelectFieldSchema = z.object({
     label: z.string(),
     value: z.union([z.string(), z.number()]),
   })).describe("选项, 枚举字段直接内联; 不用字典场景用它"),
-  placeholder: z.string().optional(),
   value: z.union([z.string(), z.number()]).optional().describe("初始值"),
+  placeholder: z.string().optional(),
 });
 
 export const NumberFieldSchema = z.object({
   ...FieldBase,
+  value: z.number().optional().describe("初始值"),
   precision: z.number().optional().describe("小数位, 金额用 2"),
-  value: z.number().optional(),
 });
 
 export const ChartSchema = z.object({
