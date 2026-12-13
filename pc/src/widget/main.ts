@@ -17,7 +17,7 @@ import { draggable } from "@/components/draggable";
 import { headerOrderDragDirective } from "@/components/TableHeaderOrderDrag";
 import { tableDataSortable } from "@/components/TableDataSortable";
 import { searchFormItemWidthAuto } from "@/components/SearchFormItemWidthAutoDirective";
-import { setBaseURL } from "@/utils/request";
+import { setBaseURL } from "@/utils/base-url";
 
 import Widget from "./Widget.vue";
 import { installMcpFetchBridge, readPayload } from "./mcp-bridge";
