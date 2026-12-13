@@ -60,9 +60,11 @@ import {
   invokeOaiRoute,
 } from "/src/base/oai/oai.run.ts";
 
+import * as mcpApps from "./mcp_apps.ts";
+
 const jsonRecordSchema = z.record(z.string(), z.unknown());
 const MAX_MCP_PAGE_SIZE = 2000;
-const INSTRUCTIONS = "这是内嵌在 deno 后端里的 MCP 调试入口。先调用 session_me 确认当前登录态；GraphQL 相关不清楚类型时先用 schema_search(source=graphql) 搜索，再用 schema_get 查看完整定义，最后用 graphql_execute 执行。非 GraphQL 的 HTTP 接口由 openapi 规范描述，先用 schema_search(source=rest) 找到 method 和 path，再用 rest_call 调用；附件上传下载继续用 oss_* 工具。对任何 findAll* 查询，都要显式传 page；缺 page 会被直接拒绝，pgSize 缺省按 20，超过 2000 自动降到 2000。";
+const INSTRUCTIONS = "这是内嵌在 deno 后端里的 MCP 调试入口。先调用 session_me 确认当前登录态；GraphQL 相关不清楚类型时先用 schema_search(source=graphql) 搜索，再用 schema_get 查看完整定义，最后用 graphql_execute 执行。非 GraphQL 的 HTTP 接口由 openapi 规范描述，先用 schema_search(source=rest) 找到 method 和 path，再用 rest_call 调用；附件上传下载继续用 oss_* 工具。对任何 findAll* 查询，都要显式传 page；缺 page 会被直接拒绝，pgSize 缺省按 20，超过 2000 自动降到 2000。要把结果画成界面时，把真实数据写进 OpenUI Lang，交给 ui_render 渲染；不能发自定义请求头的页面脚本可以用 session_authorization 现签一个当前登录态的 token。";
 
 const loginMutation = /* GraphQL */ `
   mutation($input: LoginInput!) {
@@ -148,6 +150,24 @@ export function createNestMcpServer(
     instructions: INSTRUCTIONS,
   });
 
+  // MCP Apps: 声明 resources 能力, host 才会去预取 widget 源码
+  server.registerResource(
+    "graphql_result",
+    mcpApps.GRAPHQL_RESULT_URI,
+    {
+      title: "查询结果与界面",
+      description: "把 graphql_execute 的返回渲染成可筛选排序的表格, 或把 ui_render 的 OpenUI Lang 渲染成系统界面",
+      mimeType: mcpApps.UI_MIME_TYPE,
+    },
+    async function(uri: URL) {
+      const result = await mcpApps.readUiResource(uri.href, options.auth.publicBaseUrl);
+      if (!result) {
+        throw new Error(`未知资源: ${ uri.href }`);
+      }
+      return result;
+    },
+  );
+
   server.registerTool(
     "session_me",
     {
@@ -163,6 +183,26 @@ export function createNestMcpServer(
         resource: options.auth.resource,
         authModel: options.auth.authModel,
         loginInfo,
+      });
+    },
+  );
+
+  server.registerTool(
+    "session_authorization",
+    {
+      title: "签发当前会话 token",
+      description: "签一个当前登录态的新 JWT（裸 token，无 Bearer 前缀），给 widget、页面脚本这类不能在请求头里带 token 的地方自己发请求用。有效期按 server_tokentimeout，只放内存、不要写日志或落库。",
+      inputSchema: {},
+    },
+    async () => {
+      const tokenInfo = await createToken({
+        ...options.auth.authModel,
+      });
+      return toToolResult({
+        authorization: tokenInfo.authorization,
+        expiresIn: tokenInfo.expires_in,
+        usrId: String(options.auth.authModel.id),
+        tenantId: String(options.auth.authModel.tenant_id),
       });
     },
   );
@@ -228,20 +268,37 @@ export function createNestMcpServer(
       inputSchema: {
         query: z.string().min(1).describe("完整 GraphQL query 或 mutation"),
         variables: jsonRecordSchema.optional().describe("GraphQL variables，对象结构"),
+        operationName: z.string().optional().describe("可选 operationName，一个文档里有多个操作时指定执行哪个"),
       },
+      _meta: mcpApps.toolMeta("graphql_execute"),
     },
-    async ({ query, variables }: {
+    async ({ query, variables, operationName }: {
       query: string;
       variables?: Record<string, unknown>;
+      operationName?: string;
     }) => {
       const prepared = prepareGraphqlExecute(query, variables as Record<string, unknown> | undefined);
       const result = await executeGraphql(
         prepared,
         {
           authorization: options.auth.authorization,
+          operationName,
         },
       );
-      return toToolResult(result);
+      const meta = mcpApps.toolMeta("graphql_execute");
+      // 与 rust 一致: GraphQL 返回 errors 时标成工具错误, host 才会显示成失败
+      if (hasGraphqlErrors(result)) {
+        return toToolResult({
+          message: "GraphQL 执行返回错误",
+          data: result,
+        }, {
+          meta,
+          isError: true,
+        });
+      }
+      return toToolResult(result, {
+        meta,
+      });
     },
   );
 
@@ -441,6 +498,31 @@ export function createNestMcpServer(
           h: height ?? h,
           q: quality ?? q,
         }),
+      });
+    },
+  );
+
+  server.registerTool(
+    "ui_render",
+    {
+      title: "渲染界面",
+      description: `把 OpenUI Lang 画成对话内的界面, 宿主会渲染成真实的系统组件(表格、详情、指标卡)。先用 graphql_execute 取到真实数据, 再把界面描述写进 lang; 不要编造数据。\n\n${ mcpApps.openuiPrompt() }`,
+      inputSchema: {
+        lang: z.string().min(1).describe("OpenUI Lang 程序文本, 每条语句一行, 必须定义 root = Page(...)"),
+      },
+      _meta: mcpApps.toolMeta("ui_render"),
+    },
+    async ({ lang }: {
+      lang: string;
+    }) => {
+      const nextLang = lang.trim();
+      if (!nextLang) {
+        throw new Error("lang 不能为空");
+      }
+      return toToolResult({
+        lang: nextLang,
+      }, {
+        meta: mcpApps.toolMeta("ui_render"),
       });
     },
   );
@@ -793,6 +875,10 @@ function withSource<T extends { items: unknown[] }>(
 
 function toToolResult(
   payload: unknown,
+  options?: {
+    meta?: Record<string, unknown>;
+    isError?: boolean;
+  },
 ) {
   return {
     content: [
@@ -801,7 +887,36 @@ function toToolResult(
         text: JSON.stringify(payload, null, 2),
       },
     ],
+    // MCP 规范要求 structuredContent 是对象; 数组和基础类型仍只给文本
+    ...(isPlainObject(payload)
+      ? {
+        structuredContent: payload,
+      }
+      : {}),
+    ...(options?.meta
+      ? {
+        _meta: options.meta,
+      }
+      : {}),
+    ...(options?.isError
+      ? {
+        isError: true,
+      }
+      : {}),
   };
+}
+
+function hasGraphqlErrors(
+  result: unknown,
+) {
+  const errors = (result as { errors?: unknown })?.errors;
+  return Array.isArray(errors) && errors.length > 0;
+}
+
+function isPlainObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function decodeBase64Payload(

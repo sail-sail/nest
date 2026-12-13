@@ -18,6 +18,9 @@ const config: CodegenConfig = {
       "config": {
         "declarationKind": "interface",
         "useTypeImports": true,
+        "namingConvention": {
+          "enumValues": "./lib/script/graphql_enum_value_naming.js#convertEnumValueName",
+        },
         "scalars": {
           "String": {
             "input": "string",
@@ -79,6 +82,9 @@ const config: CodegenConfig = {
       "config": {
         "declarationKind": "interface",
         "useTypeImports": true,
+        "namingConvention": {
+          "enumValues": "./lib/script/graphql_enum_value_naming.js#convertEnumValueName",
+        },
         "scalars": {
           "String": {
             "input": "string",
@@ -140,6 +146,9 @@ const config: CodegenConfig = {
       "config": {
         "declarationKind": "interface",
         "useTypeImports": true,
+        "namingConvention": {
+          "enumValues": "./lib/script/graphql_enum_value_naming.js#convertEnumValueName",
+        },
         "scalars": {
           "String": {
             "input": "string",

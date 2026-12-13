@@ -99,10 +99,11 @@ export function checkSortDictbiz(sort?: SortInput[]) {
     return;
   }
   for (const item of sort) {
-    const order = item.order;
+    // MCP/AI 常传全大写(ASC/DESC), 这里按小写归一化后校验
+    const order = String(item.order ?? "").toLowerCase();
     if (
-      order !== SortOrderEnum.Asc && order !== SortOrderEnum.Desc &&
-      order !== SortOrderEnum.Ascending && order !== SortOrderEnum.Descending
+      order !== "asc" && order !== "desc" &&
+      order !== "ascending" && order !== "descending"
     ) {
       throw new Error(`checkSortDictbiz: ${ JSON.stringify(item) }`);
     }

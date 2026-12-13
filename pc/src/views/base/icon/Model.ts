@@ -15,6 +15,7 @@ declare global {
     /** 图标 */
     img_lbl: string;
     img_lbls: string[];
+    img_lbl_svg: string;
   }
   
   /** 图标库 */

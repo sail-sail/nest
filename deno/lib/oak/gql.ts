@@ -66,8 +66,11 @@ input SortInput {
 enum SortOrderEnum {
   asc
   ascending
+  "大小写两套写法都收: MCP/AI 常凭猜测传 ASC/DESC"
+  ASC
   desc
   descending
+  DESC
 }
 enum UniqueType {
   throw
@@ -192,6 +195,7 @@ export interface GraphqlExecutionOptions {
   oakCtx?: OakContext;
   authorization?: string;
   notVerifyToken?: boolean;
+  operationName?: string;
 }
 
 export function getGraphqlSchemaSDL() {
@@ -316,7 +320,7 @@ async function handleGraphql(
         document,
         rootValue: createExecutionRootValue(options),
         variableValues: variables,
-        // operationName: undefined,
+        operationName: options.operationName,
         // fieldResolver: undefined,
         // typeResolver: undefined,
       });

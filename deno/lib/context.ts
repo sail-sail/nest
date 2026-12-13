@@ -809,8 +809,10 @@ export async function close(context?: Context) {
 
 export function escapeDec(orderDec?: InputMaybe<SortOrderEnum>|"asc"|"desc") {
   if (!orderDec) return "asc";
-  if (orderDec.startsWith("asc")) return "asc";
-  if (orderDec.startsWith("desc")) return "desc";
+  // MCP/AI 常传全大写, 这里统一按小写判断
+  const orderDecLower = String(orderDec).toLowerCase();
+  if (orderDecLower.startsWith("asc")) return "asc";
+  if (orderDecLower.startsWith("desc")) return "desc";
   return "asc";
 }
 

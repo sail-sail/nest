@@ -36,6 +36,8 @@ import {
   type McpExecutionAuthContext,
 } from "/src/base/mcp/mcp.service.ts";
 
+import * as mcpApps from "/src/base/mcp/mcp_apps.ts";
+
 import type {
   GetLoginTenants,
   MutationLoginArgs,
@@ -146,6 +148,25 @@ router.post("/mcp", async function(ctx) {
 
 router.delete("/mcp", async function(ctx) {
   await handleMcpRequest(ctx);
+});
+
+router.options("/mcp/ui/ext-apps.js", async function(ctx) {
+  ctx.response.status = 204;
+  ctx.response.headers.set("access-control-allow-origin", "*");
+  ctx.response.headers.set("access-control-allow-methods", "GET, OPTIONS");
+});
+
+/// widget 运行时脚本
+///
+/// widget 跑在异源沙箱 iframe 里, 模块脚本属于跨域加载, 必须显式放开 CORS;
+/// 这里只提供公开的前端运行时, 不含任何租户数据, 所以允许匿名
+router.get("/mcp/ui/ext-apps.js", async function(ctx) {
+  ctx.response.status = 200;
+  ctx.response.headers.set("content-type", "text/javascript; charset=utf-8");
+  ctx.response.headers.set("cache-control", "public, max-age=86400");
+  ctx.response.headers.set("access-control-allow-origin", "*");
+  ctx.response.headers.set("x-content-type-options", "nosniff");
+  ctx.response.body = mcpApps.extAppsScript();
 });
 
 router.post("/mcp/login", async function(ctx) {
@@ -475,6 +496,40 @@ async function handleMcpRequest(
   const sessionId = parsed.webRequest.headers.get("mcp-session-id") || undefined;
   let response: Response;
 
+  // 默认无状态。
+  //
+  // 会话存在内存里时, 进程一重启所有 `Mcp-Session-Id` 就作废, 而宿主(MCP Apps 的
+  // widget 反向调用) 会继续拿旧 id 发 POST, 于是拿到 404 "Session not found"。
+  // 无状态模式下每个 POST 自带完整上下文(鉴权仍逐请求从 Header 取), 重启不再打断任何
+  // 已连接方。确实需要会话语义(SSE 推送、断线重连)时用 mcp_legacy_session=1 打开。
+  if (!await isLegacySessionEnabled()) {
+    if (ctx.request.method !== "POST") {
+      response = createJsonRpcErrorResponse(405, -32000, "无状态模式只接受 POST");
+    } else {
+      const server = createNestMcpServer({
+        auth: authResolved.auth,
+      });
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      await server.connect(transport);
+      response = await transport.handleRequest(parsed.webRequest, {
+        parsedBody: parsed.parsedBody,
+        authInfo: authResolved.auth.authInfo,
+      });
+    }
+    await writeWebResponse(
+      ctx,
+      decorateMcpResponse(
+        response,
+        ctx.request.headers.get("origin"),
+        authResolved.auth.responseAuthorizationHeader,
+      ),
+    );
+    return;
+  }
+
   if (sessionId) {
     const record = mcpSessions.get(sessionId);
     if (!record) {
@@ -507,17 +562,13 @@ async function handleMcpRequest(
       return;
     }
 
-    let transport: WebStandardStreamableHTTPServerTransport | undefined;
     const server = createNestMcpServer({
       auth: authResolved.auth,
     });
-    transport = new WebStandardStreamableHTTPServerTransport({
+    const transport: WebStandardStreamableHTTPServerTransport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
       enableJsonResponse: true,
       onsessioninitialized(nextSessionId: string) {
-        if (!transport) {
-          return;
-        }
         mcpSessions.set(nextSessionId, {
           sessionId: nextSessionId,
           authFingerprint: authResolved.auth.authFingerprint,
@@ -1150,6 +1201,14 @@ async function getMcpSessionTimeoutMs() {
     return 30 * 60 * 1000;
   }
   return Math.trunc(timeoutSeconds * 1000);
+}
+
+/// 是否打开有状态会话
+///
+/// 默认关: 无状态模式重启不断连, 与 rust 侧 `mcp_legacy_session` 语义一致
+async function isLegacySessionEnabled() {
+  const value = (await getEnv("mcp_legacy_session")).trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
 }
 
 function splitEnvList(

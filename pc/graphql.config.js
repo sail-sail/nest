@@ -1,6 +1,9 @@
 module.exports = {
-  schema: [ "http://localhost:4001/graphql" ],
-  documents: "**/*.rs",
+  schema: [
+    "../rust/generated/common/gql/base.graphql",
+    "../rust/generated/common/gql/schema.graphql",
+  ],
+  documents: "**/*.ts",
   extensions: {
     endpoints: {
       default: {

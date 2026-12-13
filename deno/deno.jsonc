@@ -26,7 +26,8 @@
       "src/"
     ],
     "exclude": [
-      "src/**/*.test.ts"
+      "src/**/*.test.ts",
+      "src/base/mcp/ui/ext-apps-1.7.5.mjs"
     ]
   },
   "npmRegistry": "https://registry.npmmirror.com",
