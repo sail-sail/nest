@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <!--
+    只做两件事: 拉起 MCP Apps 协议(ext-apps), 再把画面交给 pc 里的 Vue 入口。
+    __RUST_CSP_DOMAINS__ 是本服务 + 前端入口的 origin, 由 resources/read 注入。
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'unsafe-inline' __RUST_CSP_DOMAINS__; style-src 'unsafe-inline'; img-src 'self' data: blob: __RUST_CSP_DOMAINS__; font-src __RUST_CSP_DOMAINS__; connect-src __RUST_CSP_DOMAINS__; base-uri 'none'; form-action 'none'" />
+  <title>查询结果</title>
+  <style>
+    html { color-scheme: light dark; }
+    html[data-theme="light"] { color-scheme: light; }
+    html[data-theme="dark"] { color-scheme: dark; }
+    html, body { margin: 0; }
+    body {
+      padding: 4px;
+      background: transparent;
+      font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    #rust-root:empty::before {
+      content: "加载 widget…";
+      display: block;
+      padding: 12px;
+      color: light-dark(#656d76, #9aa0aa);
+      font-size: 12px;
+    }
+    .rust-error {
+      padding: 10px 12px;
+      border: 1px solid light-dark(#f0c2bd, #7a3b36);
+      border-radius: 8px;
+      color: light-dark(#c0392b, #ff8177);
+      font-size: 12px;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div id="rust-root"></div>
+  <script type="module">
+    const ORIGIN = "__RUST_ORIGIN__";
+    const ENTRY = "__RUST_ENTRY__";
+    const root = document.getElementById("rust-root");
+
+    let handle = null;
+    let pending = null;
+
+    function fail(message) {
+      root.innerHTML = '<div class="rust-error">' + message + "</div>";
+    }
+
+    function applyTheme(theme) {
+      if (!theme) return;
+      document.documentElement.setAttribute("data-theme", theme);
+      document.documentElement.style.colorScheme = theme;
+      handle?.setTheme?.(theme);
+    }
+
+    async function boot() {
+      let App;
+      try {
+        ({ App } = await import(ORIGIN + "/mcp/ui/ext-apps.js"));
+      } catch (error) {
+        fail("MCP Apps 运行时加载失败: " + error);
+        return;
+      }
+
+      // 先连协议再挂界面: host 会在 iframe 就绪后立刻推 tool-result, 先注册回调才不会漏
+      const app = new App({ name: "rust-graphql-result", version: "1.0.0", autoResize: true });
+      app.ontoolresult = (result) => {
+        pending = result;
+        handle?.render?.(result);
+      };
+      app.onhostcontextchanged = (context) => applyTheme(context?.theme);
+      await app.connect();
+      applyTheme(app.hostContext?.theme);
+
+      let mod;
+      try {
+        mod = await import(ENTRY);
+      } catch (error) {
+        fail(
+          "前端入口加载失败: " + error +
+          "<br>检查三处: pc dev server 是否已启动、CORS 是否放开、_meta.ui.csp 是否包含 " + ENTRY,
+        );
+        return;
+      }
+
+      if (typeof mod.mountWidget !== "function") {
+        fail("入口没有导出 mountWidget(): " + ENTRY);
+        return;
+      }
+
+      handle = mod.mountWidget({
+        el: root,
+        origin: ORIGIN,
+        // 反向调用同一个 server 的工具, host 会弹一次授权框
+        callTool: (name, args) => app.callServerTool({ name, arguments: args }),
+      });
+      applyTheme(app.hostContext?.theme);
+      if (pending) handle.render(pending);
+    }
+
+    boot();
+  </script>
+</body>
+</html>

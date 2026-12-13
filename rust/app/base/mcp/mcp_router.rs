@@ -1,7 +1,9 @@
 use color_eyre::eyre::Result;
 use generated::common::usr::usr_model::LoginInput;
+use poem::http::{StatusCode, header};
 use poem::{Request, Response, handler, web::{Form, Json, Query}};
 
+use super::mcp_apps;
 use super::mcp_model::{
   OAuthAuthorizeForm,
   OAuthAuthorizeQuery,
@@ -25,6 +27,20 @@ pub async fn mcp_options(
   req: &Request,
 ) -> Result<Response> {
   Ok(super::mcp_service::preflight_response(req))
+}
+
+/// widget 运行时脚本
+///
+/// widget 跑在异源沙箱 iframe 里, 模块脚本属于跨域加载, 必须显式放开 CORS
+#[handler]
+pub async fn widget_runtime() -> Response {
+  Response::builder()
+    .status(StatusCode::OK)
+    .content_type("text/javascript; charset=utf-8")
+    .header(header::CACHE_CONTROL, "public, max-age=86400")
+    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+    .header("x-content-type-options", "nosniff")
+    .body(mcp_apps::ext_apps_script())
 }
 
 #[handler]
