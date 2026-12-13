@@ -46,6 +46,8 @@ const prompt = library.prompt({
     "字段怎么选: 自由文本用 TextField; 系统字典用 DictField; 枚举(如性别 male/female/unknown)用 SelectField 内联选项; 客户/单据这类用 EntityField。",
     "要让用户填表并落库时用 Form, 字段放进 children, 提交时字段值按 name 收成 `$input`: `Form(\"新建联系人\", \"mutation ($input: ClientContactInput!) { createsClientContact(inputs: [$input]) }\", [client, name, gender])`。返回标量列表(如 [ClientContactId!]!)时不要写选择集, 写了会报错。",
     "只读展示不要包 Form; 需要保存时才包, 并在 Text 里说明提交后会真的写库。",
+    "**画布尺寸先记住**: 界面上限约 950×560 像素(对话内联窗口), 超出部分在卡片里滚动, 宽度不足 500px 时更窄。所以不要设计成「竖着一长串」: 字段超过 4 个时靠 Form/Row 自动两列(它们会按 320px 起自动折行), 指标卡 2~4 个一行, 表格列数控制在 6 列内, 单个组件别指望有整屏高度。",
+    "需要「铺满」的表达(看板、大表面)注定会被压缩, 请优先保证前两屏就能说完重点: 指标在最上, 明细往下, 说明放最后一行 Text。",
   ],
 });
 

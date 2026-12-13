@@ -83,7 +83,11 @@
         pending = result;
         handle?.render?.(result);
       };
-      app.onhostcontextchanged = (context) => applyTheme(context?.theme);
+      app.onhostcontextchanged = (context) => {
+        applyTheme(context?.theme);
+        // 显示模式(全屏/内联)也会在上下文里变, 界面要跟着更新按钮状态
+        handle?.setHostContext?.(context);
+      };
       await app.connect();
       applyTheme(app.hostContext?.theme);
 
@@ -112,8 +116,15 @@
         origin: ORIGIN,
         // 反向调用同一个 server 的工具, host 会弹一次授权框
         callTool: (name, args) => app.callServerTool({ name, arguments: args }),
+        // 全屏交给宿主: iframe 尺寸在宿主手里, 我们只发协议请求
+        requestDisplayMode: (mode) => app.requestDisplayMode({ mode }),
+        displayMode: app.hostContext?.displayMode,
+        availableDisplayModes: app.hostContext?.availableDisplayModes,
       });
       applyTheme(app.hostContext?.theme);
+      // 宿主的 hostContext(含 availableDisplayModes) 是握手后才推下来的,
+      // 挂载那一刻读到的还是空的, 这里补一次
+      if (app.hostContext) handle.setHostContext?.(app.hostContext);
       if (pending) handle.render(pending);
     }
 

@@ -1,5 +1,20 @@
 <template>
-  <div class="rust-widget">
+  <div class="rust-widget" :class="{ 'is-fullscreen': isFullscreen }">
+    <button
+      v-if="canFullscreen"
+      type="button"
+      class="rust-display"
+      :title="isFullscreen ? '退出全屏' : '全屏'"
+      @click="toggleDisplayMode"
+    >
+      <svg v-if="!isFullscreen" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+        <path d="M6 2H2v4M10 2h4v4M10 14h4v-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+      </svg>
+      <svg v-else viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+        <path d="M2 6h4V2M14 6h-4V2M14 10h-4v4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+      </svg>
+      <span>{{ isFullscreen ? "退出全屏" : "全屏" }}</span>
+    </button>
     <div v-if="openuiLang" class="rust-openui">
       <Renderer :response="openuiLang" :library="library" @error="onOpenUiError" />
       <p v-if="openuiErrorText" class="rust-state is-error">{{ openuiErrorText }}</p>
@@ -76,12 +91,19 @@
 
 <script setup lang="ts">
 import { Renderer, type OpenUIError } from "@openuidev/vue-lang";
-import { computed, inject, ref, type Ref } from "vue";
+import { computed, inject, onBeforeUnmount, ref, type Ref } from "vue";
 
 import { library } from "./openui/library";
 
 type CallTool = (name: string, args?: Record<string, unknown>) => Promise<unknown>;
-type Resource = { result: Ref<unknown>; theme: Ref<string | undefined>; callTool?: CallTool };
+type Resource = {
+  result: Ref<unknown>;
+  theme: Ref<string | undefined>;
+  callTool?: CallTool;
+  displayMode?: Ref<string>;
+  availableDisplayModes?: Ref<string[]>;
+  requestDisplayMode?: (mode: "inline" | "fullscreen" | "pip") => Promise<unknown>;
+};
 
 /** 详情走反向 tools/call；客户是本轮唯一接了 widget 的列表, 先按客户实现 */
 const DETAIL_QUERY = `query ClientDetail($id: ClientId!) {
@@ -119,6 +141,110 @@ const DETAIL_QUERY = `query ClientDetail($id: ClientId!) {
 const injected = inject<Resource>("rustWidget");
 const result = injected?.result;
 const callTool = injected?.callTool;
+
+/**
+ * 全屏。
+ *
+ * 不自己去改 iframe 高度——iframe 尺寸在宿主手里, 我们只发协议请求
+ * (ui/request-display-mode), 由宿主决定铺满。宿主不支持时按钮就不出现。
+ */
+const displayMode = injected?.displayMode as Ref<string> | undefined;
+const availableDisplayModes = injected?.availableDisplayModes as Ref<string[]> | undefined;
+const requestDisplayMode = injected?.requestDisplayMode as
+  | ((mode: "inline" | "fullscreen" | "pip") => Promise<unknown>)
+  | undefined;
+
+const isFullscreen = computed(() => displayMode?.value === "fullscreen" || localFullscreen.value);
+/**
+ * 全屏按钮总开关。
+ *
+ * 2026-12-13 实测: WorkBuddy 在对话内联位置对 `ui/request-display-mode` 返回
+ * `{ mode: "inline" }` —— 协议通、宿主也回包, 但拒绝铺满。所以按钮先隐藏,
+ * 代码全部保留(协议调用 + 浏览器全屏兜底 + 拒绝提示 + 全屏态布局),
+ * 等宿主放开或换到允许全屏的位置时, 把这里改成 true 即可。
+ */
+const SHOW_DISPLAY_BUTTON = false;
+
+/**
+ * 宿主没声明协议时也保留按钮: WorkBuddy 现在没实现 ui/request-display-mode,
+ * 但升级后可能就支持了, 点不动时至少会给出提示而不是消失。
+ */
+const canFullscreen = computed(() => {
+  if (!SHOW_DISPLAY_BUTTON) return false;
+  const modes = availableDisplayModes?.value ?? [];
+  return modes.length === 0 || modes.includes("fullscreen") || Boolean(requestDisplayMode);
+});
+const switching = ref(false);
+
+/** 浏览器 Fullscreen API 兜底(协议不通时), 能否成功取决于宿主给 iframe 的权限 */
+const localFullscreen = ref(false);
+
+function syncLocalFullscreen() {
+  localFullscreen.value = document.fullscreenElement != null;
+}
+
+/** 协议请求可能既不成功也不返回, 不能让它把按钮锁死 */
+function withTimeout<T>(promise: Promise<T> | undefined, ms: number): Promise<T | null> {
+  if (!promise) return Promise.resolve(null);
+  return Promise.race([
+    promise.catch(() => null),
+    new Promise<null>((resolve) => {
+      setTimeout(() => resolve(null), ms);
+    }),
+  ]);
+}
+
+/**
+ * 切换显示模式。
+ *
+ * 协议约定 `ui/request-display-mode` 返回"最终生效的模式"。宿主收到请求但
+ * 认为当前位置不能全屏时, 会原样返回 inline —— 这不是失败, 是明确的拒绝,
+ * 所以必须把这个结果告诉用户, 否则看起来就是"点了没反应"。
+ */
+async function toggleDisplayMode() {
+  if (switching.value) return;
+  switching.value = true;
+  try {
+    if (isFullscreen.value) {
+      if (localFullscreen.value) {
+        await document.exitFullscreen().catch(() => undefined);
+        syncLocalFullscreen();
+        return;
+      }
+      await withTimeout(requestDisplayMode?.("inline"), 2000);
+      return;
+    }
+
+    const granted = await withTimeout(requestDisplayMode?.("fullscreen"), 2500);
+    const mode = readMode(granted);
+    if (mode === "fullscreen") return;
+    if (mode) {
+      ElMessage.warning("宿主没有切到全屏: 当前这个位置可能不允许, 可试右侧结果区的全屏按钮");
+      return;
+    }
+
+    // 宿主完全没应答, 退到浏览器全屏
+    try {
+      await document.documentElement.requestFullscreen();
+      syncLocalFullscreen();
+    } catch {
+      ElMessage.warning("当前宿主还不支持全屏, 可以先把对话窗口拖大");
+    }
+  } finally {
+    switching.value = false;
+  }
+}
+
+/** 从响应里取出生效的模式; 拿不到就返回 undefined */
+function readMode(result: unknown): string | undefined {
+  if (typeof result === "string") return result;
+  if (result && typeof result === "object") {
+    const mode = (result as { mode?: unknown }).mode;
+    if (typeof mode === "string") return mode;
+  }
+  return undefined;
+}
+
 const keyword = ref("");
 const sort = ref<{ column: string; desc: boolean } | null>(null);
 const limit = ref(50);
@@ -346,6 +472,9 @@ function closeDetail() {
 
 <style scoped>
 .rust-widget {
+  position: relative;
+  /* 内容少时不要缩成一条: 660 是在本机实测刚好看全的下限 */
+  min-height: 660px;
   /* 不要写 color-scheme: light dark — 那会让 light-dark() 跟系统偏好而不是宿主主题 */
   --bg: light-dark(#ffffff, #1b1b1f);
   --bg-soft: light-dark(#f6f7f9, #23232a);
@@ -359,9 +488,44 @@ function closeDetail() {
   overflow: hidden;
 }
 
+/* 全屏时宿主已经把 iframe 铺满, 这里的上限要去掉, 否则内容还是挤在 560px 里 */
+.rust-widget.is-fullscreen { border-radius: 0; border: 0; height: 100%; }
+.rust-widget.is-fullscreen .rust-openui { max-height: none; height: 100%; box-sizing: border-box; }
+
+.rust-display {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  font: 12px/1 inherit;
+  color: var(--fg-dim);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.rust-display:hover { color: var(--fg); border-color: var(--fg-dim); }
+
+.rust-debug {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--fg-dim);
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--border);
+  word-break: break-all;
+}
+
 .rust-openui {
   padding: 12px;
-  max-height: 560px;
+  /* 不再自己限高: 高度交给宿主决定(它按内容 autoResize, 有上限就自动滚动) */
+  max-height: none;
   overflow: auto;
   /* 文字颜色跟 Element Plus 主题走, 不要继承宿主页面 */
   color: var(--el-text-color-primary);
