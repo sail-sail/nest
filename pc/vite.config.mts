@@ -379,7 +379,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       ...makeProxy(
-        ["/api", "/graphql", "/mcp", "/.well-known", "/authorize", "/token", "/revoke", "/register"],
+        ["/api", "/graphql", "/mcp", "/.well-known", "/authorize", "/token", "/revoke", "/register", "/sso"],
         {
           "/api": { ws: true },
         },

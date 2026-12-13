@@ -2,6 +2,9 @@
 #![recursion_limit="512"]
 
 pub mod base;
+/// 开发期控制端点（重启/探活）。release 构建里整块被 `#[cfg(debug_assertions)]` 编译掉。
+#[cfg(debug_assertions)]
+pub mod dev;
 pub mod nuxt;
 
 use async_graphql::{
@@ -85,6 +88,25 @@ pub fn register_routes(app: Route) -> Route {
     post(base::mcp::mcp_router::oauth_revoke)
       .options(base::mcp::mcp_router::mcp_options),
   );
+
+  // 工作台单点登录：先用 MCP access_token 换票据，再用票据打开落地页写登录态。
+  app = app.at(
+    "/sso/ticket",
+    post(base::mcp::mcp_router::sso_ticket)
+      .options(base::mcp::mcp_router::mcp_options),
+  );
+
+  app = app.at(
+    "/sso",
+    get(base::mcp::mcp_router::sso_page)
+      .options(base::mcp::mcp_router::mcp_options),
+  );
+
+  // 开发期控制端点（`POST /dev/restart`、`GET /dev/info`）：只有 debug 构建才有。
+  #[cfg(debug_assertions)]
+  {
+    app = dev::register(app);
+  }
 
   app = app.at(
     "/mcp",

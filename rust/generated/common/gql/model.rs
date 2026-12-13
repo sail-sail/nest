@@ -55,22 +55,33 @@ pub enum SortOrderEnum {
   #[graphql(name = "ascending")]
   #[serde(rename = "ascending")]
   Ascending,
+  #[graphql(name = "ASC")]
+  #[serde(rename = "ASC")]
+  AscUpper,
   #[graphql(name = "desc")]
   #[serde(rename = "desc")]
   Desc,
   #[graphql(name = "descending")]
   #[serde(rename = "descending")]
   Descending,
+  #[graphql(name = "DESC")]
+  #[serde(rename = "DESC")]
+  DescUpper,
+}
+
+impl SortOrderEnum {
+  /// 是否升序; asc/ascending/ASC 三种写法都算升序, 其余一律降序
+  pub fn is_asc(self) -> bool {
+    matches!(
+      self,
+      SortOrderEnum::Asc | SortOrderEnum::Ascending | SortOrderEnum::AscUpper
+    )
+  }
 }
 
 impl std::fmt::Display for SortOrderEnum {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    match self {
-      SortOrderEnum::Asc => write!(f, "asc"),
-      SortOrderEnum::Ascending => write!(f, "asc"),
-      SortOrderEnum::Desc => write!(f, "desc"),
-      SortOrderEnum::Descending => write!(f, "desc"),
-    }
+    write!(f, "{}", if self.is_asc() { "asc" } else { "desc" })
   }
 }
 

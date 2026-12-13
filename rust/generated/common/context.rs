@@ -2270,10 +2270,19 @@ pub fn get_order_by_query(
   if sort.is_none() {
     return String::new();
   }
+  // 同一个 prop 只保留第一次出现的排序方向, 避免拼出重复的 order by 项
+  let mut used_props = Vec::<String>::new();
   let sort = sort.unwrap_or_default().into_iter()
-    .filter(|item| 
-      !item.prop.is_empty()
-    )
+    .filter(|item| {
+      if item.prop.is_empty() {
+        return false;
+      }
+      if used_props.iter().any(|prop| prop == &item.prop) {
+        return false;
+      }
+      used_props.push(item.prop.clone());
+      true
+    })
     .collect::<Vec<SortInput>>();
   let mut order_by_query = String::with_capacity(128);
   for item in sort {

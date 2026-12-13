@@ -285,6 +285,7 @@ pub async fn login(
     tenant_id,
     org_id,
     lbl: Some(lbl.clone()),
+    username: Some(username.clone()),
     lang: Some(lang.clone()),
     exp,
     ..Default::default()
