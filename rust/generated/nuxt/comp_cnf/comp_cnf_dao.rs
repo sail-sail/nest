@@ -515,6 +515,13 @@ pub async fn find_all_comp_cnf(
     });
   }
   
+  // 主排序值重复时用 id 兜底定序, 保证 limit/offset 翻页不重复不漏行
+  let id_sort_order = sort.first().map(|item| item.order).unwrap_or_default();
+  sort.push(SortInput {
+    prop: "t.id".into(),
+    order: id_sort_order,
+  });
+  
   let order_by_query = get_order_by_query(Some(sort));
   let is_result_limit = page.as_ref()
     .and_then(|item| item.is_result_limit)
