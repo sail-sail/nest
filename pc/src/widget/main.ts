@@ -29,17 +29,31 @@ export type WidgetContext = {
   origin: string;
   /** 反向调用同一个 MCP server 的工具；host 会弹授权框 */
   callTool: (name: string, args?: Record<string, unknown>) => Promise<unknown>;
+  /** 请求宿主切换显示模式(MCP Apps 的 ui/request-display-mode) */
+  requestDisplayMode?: (mode: DisplayMode) => Promise<unknown>;
+  /** 宿主当前显示模式 */
+  displayMode?: string;
+  /** 宿主支持哪些显示模式; 缺省当作支持全屏 */
+  availableDisplayModes?: string[];
 };
+
+export type DisplayMode = "inline" | "fullscreen" | "pip";
 
 export type WidgetHandle = {
   /** host 推送的工具结果(CallToolResult) */
   render: (result: unknown) => void;
   /** host 主题切换 */
   setTheme: (theme?: string) => void;
+  /** host 上下文变化(主题之外还包括显示模式) */
+  setHostContext: (context?: { theme?: string; displayMode?: string; availableDisplayModes?: string[] }) => void;
 };
 
 const result: Ref<unknown> = ref(null);
 const theme: Ref<string | undefined> = ref(undefined);
+/** 宿主显示模式: inline 时是对话里的小窗, fullscreen 时宿主会铺满 */
+const displayMode = ref<string>("inline");
+/** 宿主声明支持的模式; 空数组表示未知, 按"支持"处理 */
+const availableDisplayModes: Ref<string[]> = ref([]);
 let mounted = false;
 
 /** 和 App.vue 一样套一层 config-provider, 否则 Element Plus 的文案是英文 */
@@ -108,7 +122,16 @@ export function mountWidget(context: WidgetContext): WidgetHandle {
     app.directive("header-order-drag", headerOrderDragDirective);
     app.directive("table-data-sortable", tableDataSortable);
     app.directive("search-form-item-width-auto", searchFormItemWidthAuto);
-    app.provide("rustWidget", { result, theme, callTool: context.callTool });
+    displayMode.value = context.displayMode ?? "inline";
+    if (context.availableDisplayModes) availableDisplayModes.value = context.availableDisplayModes;
+    app.provide("rustWidget", {
+      result,
+      theme,
+      callTool: context.callTool,
+      displayMode,
+      availableDisplayModes,
+      requestDisplayMode: context.requestDisplayMode,
+    });
     app.mount(context.el);
     mounted = true;
   }
@@ -120,6 +143,14 @@ export function mountWidget(context: WidgetContext): WidgetHandle {
     setTheme: (value) => {
       theme.value = value;
       applyTheme(value);
+    },
+    setHostContext: (context) => {
+      if (context?.theme) {
+        theme.value = context.theme;
+        applyTheme(context.theme);
+      }
+      if (context?.displayMode) displayMode.value = context.displayMode;
+      if (context?.availableDisplayModes) availableDisplayModes.value = context.availableDisplayModes;
     },
   };
 }

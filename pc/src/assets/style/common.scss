@@ -363,6 +363,36 @@ body .el-input-number.is-without-controls .el-input__inner {
 .el-dialog.medium_dialog {
   width: 1250px;
 }
+
+/**
+ * 容器比桌面窗口窄时(对话内嵌的 widget、窄屏设备), 弹窗不能按桌面尺寸硬撑:
+ * 1250px 会横向溢出, 表格被裁掉、关闭按钮跑到屏幕外。
+ *
+ * 这里统一把宽度压回视口, 窄容器里搜索区的四/三栅格降成两列。
+ * 桌面宽度下 `100vw - 16px` 大于 1250px, 因此主应用视觉无变化。
+ */
+.el-dialog.medium_dialog,
+.el-dialog.large_dialog {
+  width: min(1250px, calc(100vw - 16px)) !important;
+  max-width: calc(100vw - 16px) !important;
+}
+
+.el-dialog.auto_dialog {
+  width: auto !important;
+  max-width: calc(100vw - 16px) !important;
+}
+
+.el-dialog {
+  max-height: calc(100vh - 16px);
+}
+
+@media (max-width: 1100px) {
+  .el-dialog .el-col-6,
+  .el-dialog .el-col-8 {
+    flex: 0 0 50% !important;
+    max-width: 50% !important;
+  }
+}
 .dark .filter_invert {
   filter: invert(1) hue-rotate(180deg);
 }
