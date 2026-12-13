@@ -93,7 +93,11 @@
       } catch (error) {
         fail(
           "前端入口加载失败: " + error +
-          "<br>检查三处: pc dev server 是否已启动、CORS 是否放开、_meta.ui.csp 是否包含 " + ENTRY,
+          "<br>最常见的是 CORS: iframe 是 opaque origin, 静态托管必须给入口和分包发 " +
+          "Access-Control-Allow-Origin(dev 由 vite 自带, 所以本地往往看不出问题)。" +
+          "<br>再依次确认: 1) " + ENTRY + " 能 200; " +
+          "2) .mjs 分包的 Content-Type 是 application/javascript(nginx 默认映射表里没有 mjs); " +
+          "3) CSP 的 script-src 含该源; 4) dev 下 pc 的 dev server 是否已启动。",
         );
         return;
       }
