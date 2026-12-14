@@ -10,6 +10,13 @@ import type {
   LoginModel,
 } from "@/typings/types";
 
+// #ifdef H5
+import {
+  hasWxWorkOAuthCode,
+  isWxWorkSsoCoolingDown,
+} from "./WxWorkUtil";
+// #endif
+
 export async function uploadFile(config: {
   url?: string;
   name?: string;
@@ -707,9 +714,16 @@ export async function uniLogin() {
       await redirectToLogin();
       return false;
     }
-    const url = new URL(location.href);
-    const code = url.searchParams.get("code");
-    if (!code && !location.href.startsWith("https://open.weixin.qq.com")) {
+    // 地址上还有 code: 回调页正在换 token, 这里再跳一次会把 code 作废
+    if (hasWxWorkOAuthCode() || location.href.startsWith("https://open.weixin.qq.com")) {
+      return false;
+    }
+    // 刚换 token 失败过就先回登录页, 别再跳 OAuth, 否则会和登录页来回弹
+    if (isWxWorkSsoCoolingDown()) {
+      await redirectToLogin();
+      return false;
+    }
+    {
       const state = uniqueID();
       localStorage.setItem("oauth2_state", state);
       const redirect_uri = location.href;
