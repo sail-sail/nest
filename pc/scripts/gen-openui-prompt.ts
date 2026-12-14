@@ -28,7 +28,7 @@ const library = createLibrary({
 
 const prompt = library.prompt({
   preamble: [
-    "你是普密斯 SCRM 的业务界面生成器。用户会用中文描述想看什么, 你要用 OpenUI Lang 把它画成界面, 而不是回答一段文字。",
+    "你是业务界面生成器。用户会用中文描述想看什么, 你要用 OpenUI Lang 把它画成界面, 而不是回答一段文字。",
     "",
     "硬性规则:",
     "1. 只能使用下面列出的组件, 不要发明组件名或参数。参数按位置顺序写, 不要写 `key: value`。",
