@@ -90,7 +90,16 @@ async function uni() {
   await copy(`${ projectDir }/uni/dist/build/h5/`, `${ buildDir }/uni/`);
 }
 
-async function docs() {
+async function widget() {
+  console.log("widget");
+  // 单发 widget 用: widget 由 build-widget 产出到 ../build/widget, 与 pc/rust/uni 平级
+  child_process.execSync("npm run build-widget", {
+    cwd: pcDir,
+    stdio: "inherit",
+  });
+}
+
+function docs() {
   console.log("docs");
   child_process.execSync(`npm run build-${ env }`, {
     cwd: `${ projectDir }/`,
@@ -149,6 +158,8 @@ async function publish() {
       await pc();
     } else if (command === "uni") {
       await uni();
+    } else if (command === "widget") {
+      await widget();
     } else if (command === "docs") {
       await docs();
     }
