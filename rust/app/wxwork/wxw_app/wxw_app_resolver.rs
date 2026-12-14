@@ -3,8 +3,12 @@ use poem::{
   Response,
   http::StatusCode,
 };
+use tracing::error;
 
-use generated::common::context::Options;
+use generated::common::context::{
+  get_req_id,
+  Options,
+};
 
 use super::wxw_app_model::NotifyQuery;
 use super::wxw_app_service;
@@ -19,10 +23,16 @@ pub async fn wxwork_app_notify_get(
     options,
   ).await {
     Ok(res) => res,
-    Err(err) => Response::builder()
-      .status(StatusCode::INTERNAL_SERVER_ERROR)
-      .body(err.to_string())
-      .into_response(),
+    Err(err) => {
+      error!(
+        "{req_id} wxwork_app_notify_get: {err:?}",
+        req_id = get_req_id(),
+      );
+      Response::builder()
+        .status(StatusCode::INTERNAL_SERVER_ERROR)
+        .body(err.to_string())
+        .into_response()
+    }
   }
 }
 
@@ -38,9 +48,16 @@ pub async fn wxwork_app_notify_post(
     options,
   ).await {
     Ok(res) => res,
-    Err(err) => Response::builder()
-      .status(StatusCode::INTERNAL_SERVER_ERROR)
-      .body(err.to_string())
-      .into_response(),
+    Err(err) => {
+      // 500 的 body 只有企微看到, 日志必须留一份, 否则只剩空 body 的 500
+      error!(
+        "{req_id} wxwork_app_notify_post: {err:?}",
+        req_id = get_req_id(),
+      );
+      Response::builder()
+        .status(StatusCode::INTERNAL_SERVER_ERROR)
+        .body(err.to_string())
+        .into_response()
+    }
   }
 }

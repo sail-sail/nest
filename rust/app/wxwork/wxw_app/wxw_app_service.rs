@@ -3,20 +3,23 @@ use poem::{IntoResponse, Response, http::StatusCode};
 use serde::Deserialize;
 use tracing::{error, info};
 
-use generated::common::context::Options;
+use generated::base::tenant::tenant_model::TenantId;
+use generated::common::context::{
+  get_req_id,
+  Options,
+};
+use generated::wxwork::wxw_app::wxw_app_dao::find_one_ok_wxw_app;
+use generated::wxwork::wxw_app::wxw_app_model::{
+  WxwAppModel,
+  WxwAppSearch,
+};
+use generated::wxwork::wxw_oa_approval_detail::wxw_oa_approval_detail_model::WxwOaApprovalDetailInput;
 
 use super::wxw_app_model::NotifyQuery;
 
-use generated::wxwork::wxw_app::wxw_app_dao::find_one_ok_wxw_app;
-use generated::wxwork::wxw_app::wxw_app_model::WxwAppSearch;
-use generated::wxwork::wxw_oa_approval_detail::wxw_oa_approval_detail_dao::{
-  create_wxw_oa_approval_detail,
-  find_one_wxw_oa_approval_detail,
-  update_by_id_wxw_oa_approval_detail,
-};
-use generated::wxwork::wxw_oa_approval_detail::wxw_oa_approval_detail_model::{
-  WxwOaApprovalDetailInput,
-  WxwOaApprovalDetailSearch,
+use crate::wxwork::wxw_oa_approval_detail::wxw_oa_approval_detail_service::{
+  parse_approval_apply_time,
+  upsert_wxw_oa_approval_detail,
 };
 
 #[derive(Debug, Default, Deserialize)]
@@ -69,17 +72,6 @@ struct WxworkApprovalUserObj {
 
 fn parse_applyer_userid(value: Option<&WxworkApprovalUserObj>) -> String {
   value.map(|item| item.user_id.clone()).unwrap_or_default()
-}
-
-fn parse_approval_apply_time(value: &str) -> Option<chrono::NaiveDateTime> {
-  let ts = value.trim();
-  let ts = match ts.parse::<i64>() {
-    Ok(item) => item,
-    Err(_) => return None,
-  };
-
-  chrono::DateTime::from_timestamp(ts, 0)
-    .map(|dt| dt.naive_utc())
 }
 
 /// 企业微信应用回调通知
@@ -183,9 +175,6 @@ pub async fn wxwork_app_notify_post(
 
   let notify_token = wxw_app_model.notify_token.clone();
   let notify_aeskey = wxw_app_model.notify_aeskey.clone();
-  let tenant_id = wxw_app_model.tenant_id;
-  let org_id = wxw_app_model.org_id;
-  let org_id_lbl = wxw_app_model.org_id_lbl.clone();
 
   let agent = wecom_crypto::Agent::new(
     notify_token.as_str(),
@@ -238,60 +227,21 @@ pub async fn wxwork_app_notify_post(
     };
   
     let sp_no = approval_info.sp_no.trim().to_string();
-    let sp_no_for_callback = sp_no.clone();
-    let sp_name = approval_info.sp_name.trim().to_string();
-    let sp_status = approval_info.sp_status.trim().parse::<u8>().unwrap_or_default();
-    let template_id = approval_info.template_id.trim().to_string();
-    let apply_time = parse_approval_apply_time(&approval_info.apply_time).unwrap_or_default();
-    let applyer_userid = parse_applyer_userid(approval_info.applyer.as_ref());
-    let batch_applyer_userid = parse_applyer_userid(approval_info.batch_applyer.as_ref());
-  
-    let existing = find_one_wxw_oa_approval_detail(
-      Some(WxwOaApprovalDetailSearch {
-        sp_no: Some(sp_no.clone()),
-        ..Default::default()
-      }),
-      None,
+
+    if let Err(err) = handle_approval_change(
+      &approval_info,
+      decrypted_xml.as_str(),
+      &wxw_app_model,
       options,
-    ).await?;
-
-    let input = WxwOaApprovalDetailInput {
-      id: existing.as_ref().map(|model| model.id),
-      tenant_id: Some(tenant_id),
-      sp_no: Some(sp_no.clone()),
-      sp_name: Some(sp_name.clone()),
-      sp_status: Some(sp_status),
-      sp_status_lbl: Some(sp_status.to_string()),
-      template_id: Some(template_id.clone()),
-      apply_time: Some(apply_time),
-      apply_time_lbl: Some(apply_time.format("%Y-%m-%d %H:%M:%S").to_string()),
-      apply_time_save_null: None,
-      applyer_userid: Some(applyer_userid.clone()),
-      batch_applyer_userid: Some(batch_applyer_userid.clone()),
-      raw_data: Some(decrypted_xml.clone()),
-      org_id: Some(org_id),
-      org_id_lbl: Some(org_id_lbl.clone()),
-    };
-
-    if let Some(model) = existing {
-      update_by_id_wxw_oa_approval_detail(
-        model.id,
-        input,
-        options,
-      ).await?;
-    } else {
-      create_wxw_oa_approval_detail(
-        input,
-        options,
-      ).await?;
+    ).await {
+      // 这里必须打全链路原因: 直接 `?` 出去会被 resful_scope 折成空 body 的 500,
+      // 日志里只剩一行 `Response { status: 500, headers: {} }`, 无从排查
+      error!(
+        "{req_id} wxwork_app_notify_post: 处理审批回调失败 sp_no={sp_no}: {err:?}",
+        req_id = get_req_id(),
+      );
+      return Err(err);
     }
-
-    sys_approval_change_callback(
-      sp_no_for_callback.as_str(),
-      sp_status,
-      options,
-    ).await?;
-    
   }
   
   Ok(
@@ -302,16 +252,73 @@ pub async fn wxwork_app_notify_post(
   )
 }
 
-/// 根据企微审批单号同步更新相关业务状态
+/// 处理一次 `sys_approval_change` 回调: 先按 sp_no 幂等落审批详情, 再分发到业务单据
+async fn handle_approval_change(
+  approval_info: &WxworkApprovalInfo,
+  decrypted_xml: &str,
+  wxw_app_model: &WxwAppModel,
+  options: Option<Options>,
+) -> Result<()> {
+  let sp_no = approval_info.sp_no.trim().to_string();
+  let sp_name = approval_info.sp_name.trim().to_string();
+  let sp_status = approval_info.sp_status.trim().parse::<u8>().unwrap_or_default();
+  let template_id = approval_info.template_id.trim().to_string();
+  let apply_time = parse_approval_apply_time(&approval_info.apply_time);
+  let applyer_userid = parse_applyer_userid(approval_info.applyer.as_ref());
+  let batch_applyer_userid = parse_applyer_userid(approval_info.batch_applyer.as_ref());
+
+  let input = WxwOaApprovalDetailInput {
+    id: None,
+    tenant_id: Some(wxw_app_model.tenant_id),
+    sp_no: Some(sp_no.clone()),
+    sp_name: Some(sp_name.clone()),
+    sp_status: Some(sp_status),
+    sp_status_lbl: Some(sp_status.to_string()),
+    template_id: Some(template_id.clone()),
+    apply_time,
+    apply_time_lbl: apply_time.map(|item| item.format("%Y-%m-%d %H:%M:%S").to_string()),
+    apply_time_save_null: None,
+    applyer_userid: Some(applyer_userid.clone()),
+    batch_applyer_userid: Some(batch_applyer_userid.clone()),
+    raw_data: Some(decrypted_xml.to_string()),
+    org_id: Some(wxw_app_model.org_id),
+    org_id_lbl: Some(wxw_app_model.org_id_lbl.clone()),
+  };
+
+  // 同一 sp_no 可能已有(提交时落的)记录, 也可能被回调先建出来,
+  // 统一走幂等写入, 不再在这里判重复/直接 update 失败
+  upsert_wxw_oa_approval_detail(
+    input,
+    options,
+  ).await?;
+
+  sys_approval_change_callback(
+    sp_no.as_str(),
+    sp_status,
+    template_id.as_str(),
+    Some(wxw_app_model.tenant_id),
+    options,
+  ).await
+}
+
+/// 基础分支的审批状态回写钩子。
+///
+/// 业务分支(如 pms)在这里按 `template_id` 反查业务类型并回写自己的单据;
+/// 基础分支没有任何业务单据, 只负责把回调事件落进 `wxw_oa_approval_detail`。
+///
+/// 回调请求没有登录态, 生成的查询不会自动带租户条件, 所以 `tenant_id` 必须由调用方
+/// 显式传入, 避免不同租户的同一 `sp_no` 互相串改。
 pub async fn sys_approval_change_callback(
   sp_no: &str,
   _sp_status: u8,
+  _template_id: &str,
+  _tenant_id: Option<TenantId>,
   _options: Option<Options>,
 ) -> Result<()> {
   let sp_no = sp_no.trim();
   if sp_no.is_empty() {
     return Ok(());
   }
-  
+
   Ok(())
 }
