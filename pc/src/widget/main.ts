@@ -110,6 +110,9 @@ function hydrateAuthorization(callTool: WidgetContext["callTool"]) {
  */
 export function mountWidget(context: WidgetContext): WidgetHandle {
   if (!mounted) {
+    // common.scss 只对 `html.is-mcp-widget` 应用"窄容器弹窗"规则(宽度压回视口);
+    // 主应用文档没有这个标记, 弹窗尺寸保持桌面行为
+    document.documentElement.classList.add("is-mcp-widget");
     // /api 那批不走 fetch 拦截, 靠绝对基地址 + URL 里的 authorization 直连后端;
     // 不设就会落到 host 的沙箱代理上
     setBaseURL(context.origin);
