@@ -866,7 +866,7 @@ async function onChangePassword() {
 
 async function initFrame() {
   if (usrStore.authorization) {
-    if (import.meta.env.VITE_SERVER_I18N_ENABLE !== "false") {
+    try {
       const [
         loginInfoTmp,
         unreadCount,
@@ -874,24 +874,19 @@ async function initFrame() {
         getLoginInfo({ notLoading: true }),
         getMyUnreadMessageCount({ notLoading: true }),
       ]);
-      loginInfo = loginInfoTmp;
-      usrStore.loginInfo = loginInfo;
-      usrStore.usr_id = loginInfo.usr_id;
-      unreadMessageCount = unreadCount;
-    } else {
-      const [
-        loginInfoTmp,
-        unreadCount,
-      ] = await Promise.all([
-        getLoginInfo({ notLoading: true }),
-        getMyUnreadMessageCount({ notLoading: true }),
-      ]);
-      loginInfo = loginInfoTmp;
-      usrStore.loginInfo = loginInfo;
-      usrStore.usr_id = loginInfo.usr_id;
-      usrStore.lang = loginInfo.lang ?? "";
-      usrStore.username = loginInfo.username;
-      unreadMessageCount = unreadCount;
+      // token 失效时 gqlQuery 已经清空登录态并触发重新单点登录, 返回的是空数据, 不能继续解引用
+      if (loginInfoTmp) {
+        loginInfo = loginInfoTmp;
+        usrStore.loginInfo = loginInfo;
+        usrStore.usr_id = loginInfo.usr_id;
+        if (import.meta.env.VITE_SERVER_I18N_ENABLE === "false") {
+          usrStore.lang = loginInfo.lang ?? "";
+          usrStore.username = loginInfo.username;
+        }
+        unreadMessageCount = unreadCount;
+      }
+    } catch (err) {
+      console.error(err);
     }
   }
   inited = true;

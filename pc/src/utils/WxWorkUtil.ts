@@ -19,15 +19,51 @@ const wxworkOAuthStateKey = "pc.wxwork.oauth2_state";
 
 export const authExpiredEventName = "pc-auth-expired";
 
+/// 单点登录跳转是否已经发起: token 过期时会有多个并发请求同时报错, 只允许跳一次
+let ssoRedirecting = false;
+
 export function notifyAuthExpired() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(authExpiredEventName));
+  if (typeof window === "undefined") {
+    return;
   }
+  // 地址栏还带着 code 说明正在用 code 换 token, 此时再跳一次会把刚拿到的 code 作废
+  const code = new URL(window.location.href).searchParams.get("code");
+  if (code) {
+    return;
+  }
+  window.dispatchEvent(new Event(authExpiredEventName));
 }
 
 export function detectWxWorkSsoEnv(userAgent = globalThis.navigator?.userAgent || "") {
   const ua = userAgent.toLowerCase();
   return ua.includes("wxwork") || ua.includes("micromessenger") || ua.includes("wechat");
+}
+
+/// 取 JWT 里的 exp(秒); 解析不出来返回 undefined
+export function getAuthorizationExp(authorization: string): number | undefined {
+  const payload = authorization.split(".")[1];
+  if (!payload) {
+    return undefined;
+  }
+  try {
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+    const json = JSON.parse(atob(padded));
+    const exp = Number(json?.exp);
+    return Number.isFinite(exp) && exp > 0 ? exp : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/// token 本身的有效期已过(留 60s 容差, 防止时钟偏差导致来回跳)
+/// 注意: 后端还有 2×server_tokentimeout 的滑动宽限, 这里只用于判断"该不该重新免密登录"
+export function isAuthorizationExpired(authorization: string) {
+  const exp = getAuthorizationExp(authorization);
+  if (!exp) {
+    return true;
+  }
+  return exp + 60 < Date.now() / 1000;
 }
 
 export function saveWxWorkOAuthState(state: string) {
@@ -65,20 +101,34 @@ export function buildWxWorkOAuthUrl(
 export async function initWxWorkSso() {
   const usrStore = useUsrStore();
 
-  if (usrStore.authorization || !detectWxWorkSsoEnv(window.navigator.userAgent)) {
+  // 非企微/微信内置浏览器没有免密能力, 只能走账号密码登录
+  if (!detectWxWorkSsoEnv(window.navigator.userAgent)) {
     return false;
   }
-  
+  // 已经有跳转在途, 别重复 replace(并发 401 会触发多次)
+  if (ssoRedirecting) {
+    return false;
+  }
+  // 还留着 token 时: 自身 exp 没过就正常进系统; 已经过了就直接清掉走免密登录。
+  // 不等第一个请求失败再跳, 否则会先闪一下登录页(甚至因为没有恢复路径停在那里)。
+  if (usrStore.authorization) {
+    if (!isAuthorizationExpired(usrStore.authorization)) {
+      return false;
+    }
+    usrStore.authorization = "";
+  }
   const indexStore = useIndexStore();
   const tabsStore = useTabsStore();
 
   const href = new URL(window.location.href);
   const code = href.searchParams.get("code");
   const state = href.searchParams.get("state");
+  ssoRedirecting = true;
   if (code) {
     const savedState = getWxWorkOAuthState();
     if (savedState && state && state !== savedState) {
       clearWxWorkOAuthState();
+      ssoRedirecting = false;
       return false;
     }
     clearWxWorkOAuthState();
@@ -88,6 +138,7 @@ export async function initWxWorkSso() {
         showErrMsg: false,
       });
       if (!loginModel?.authorization) {
+        ssoRedirecting = false;
         return false;
       }
       usrStore.authorization = loginModel.authorization;
@@ -102,6 +153,7 @@ export async function initWxWorkSso() {
       window.location.reload();
       return true;
     } catch (err) {
+      ssoRedirecting = false;
       ElMessage.error({
         message: err?.toString() || "企业微信登录失败",
       });
@@ -121,6 +173,7 @@ export async function initWxWorkSso() {
     window.location.replace(oauthUrl);
     return true;
   } catch (err) {
+    ssoRedirecting = false;
     ElMessage.error({
       message: err?.toString() || "企业微信登录配置异常",
     });

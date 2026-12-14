@@ -16,6 +16,8 @@ import combinedQuery from "graphql-combine-query";
 
 import useUsrStore from "../store/usr";
 
+import { notifyAuthExpired } from "./WxWorkUtil.ts";
+
 import { request } from "./request.ts";
 
 export {
@@ -412,7 +414,14 @@ async function gqlQuery(gqlArg: GqlArg, opt?: GqlOpt): Promise<any> {
     });
     if (is_token_expired) {
       const usrStore = useUsrStore();
+      const expiredMessage = errors.find((item: any) =>
+        item.code === "token_empty" || item.code === "refresh_token_expired" ||
+        item.message === "token_empty" || item.message === "refresh_token_expired",
+      )?.message;
+      console.warn("[auth] token 已失效, 清理登录态并尝试重新单点登录", expiredMessage);
       usrStore.logout();
+      // 必须发事件: 否则企微里会停在登录页, 要手动刷新(清掉 token)才能重新免密登录
+      notifyAuthExpired();
       return data;
     }
   }
