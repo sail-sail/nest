@@ -64,7 +64,7 @@ import * as mcpApps from "./mcp_apps.ts";
 
 const jsonRecordSchema = z.record(z.string(), z.unknown());
 const MAX_MCP_PAGE_SIZE = 2000;
-const INSTRUCTIONS = "这是内嵌在 deno 后端里的 MCP 调试入口。先调用 session_me 确认当前登录态；GraphQL 相关不清楚类型时先用 schema_search(source=graphql) 搜索，再用 schema_get 查看完整定义，最后用 graphql_execute 执行。非 GraphQL 的 HTTP 接口由 openapi 规范描述，先用 schema_search(source=rest) 找到 method 和 path，再用 rest_call 调用；附件上传下载继续用 oss_* 工具。对任何 findAll* 查询，都要显式传 page；缺 page 会被直接拒绝，pgSize 缺省按 20，超过 2000 自动降到 2000。要把结果画成界面时，把真实数据写进 OpenUI Lang，交给 ui_render 渲染；不能发自定义请求头的页面脚本可以用 session_authorization 现签一个当前登录态的 token。";
+const INSTRUCTIONS = "这是内嵌在 deno 后端里的 MCP 调试入口。先调用 session_me 确认当前登录态；GraphQL 相关不清楚类型时先用 schema_search(source=graphql) 搜索，再用 schema_get 查看完整定义，最后用 graphql_execute 执行。非 GraphQL 的 HTTP 接口由 openapi 规范描述，先用 schema_search(source=rest) 找到 method 和 path，再用 rest_call 调用；附件上传下载继续用 oss_* 工具。对任何 findAll* 查询，都要显式传 page；缺 page 会被直接拒绝，pgSize 缺省按 20，超过 2000 自动降到 2000。要把结果画成界面时，先调 ui_help 拿 OpenUI Lang 的组件签名表，再把真实数据写进 lang 交给 ui_render 渲染；不能发自定义请求头的页面脚本可以用 session_authorization 现签一个当前登录态的 token。";
 
 const loginMutation = /* GraphQL */ `
   mutation($input: LoginInput!) {
@@ -503,10 +503,24 @@ export function createNestMcpServer(
   );
 
   server.registerTool(
+    "ui_help",
+    {
+      title: "OpenUI Lang 语法手册",
+      description: "返回 OpenUI Lang 的完整语法与组件签名表。第一次给 ui_render 写 lang 之前必须先调用它: 组件名、参数顺序、容器嵌套、画布尺寸都只能以这份签名表为准, 凭记忆写会整段渲染不出来。同一会话里调过一次就不用再调。",
+      inputSchema: {},
+    },
+    function() {
+      return toToolResult({
+        guide: mcpApps.openuiPrompt(),
+      });
+    },
+  );
+
+  server.registerTool(
     "ui_render",
     {
       title: "渲染界面",
-      description: `把 OpenUI Lang 画成对话内的界面, 宿主会渲染成真实的系统组件(表格、详情、指标卡)。先用 graphql_execute 取到真实数据, 再把界面描述写进 lang; 不要编造数据。\n\n${ mcpApps.openuiPrompt() }`,
+      description: "把 OpenUI Lang 画成对话内的界面, 宿主会渲染成真实的系统组件(表格、详情、指标卡、表单)。先用 graphql_execute 取到真实数据, 再把界面描述写进 lang; 不要编造数据。写 lang 之前必须先调 ui_help 拿组件签名表, 不要凭记忆拼组件名和参数顺序。",
       inputSchema: {
         lang: z.string().min(1).describe("OpenUI Lang 程序文本, 每条语句一行, 必须定义 root = Page(...)"),
       },
@@ -517,7 +531,12 @@ export function createNestMcpServer(
     }) => {
       const nextLang = lang.trim();
       if (!nextLang) {
-        throw new Error("lang 不能为空");
+        return toToolResult({
+          error: "lang 不能为空",
+          action: "先调 ui_help 拿 OpenUI Lang 的组件签名表, 再按 `root = Page(...)` 写",
+        }, {
+          isError: true,
+        });
       }
       return toToolResult({
         lang: nextLang,

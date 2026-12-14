@@ -40,7 +40,7 @@ export function extAppsScript() {
   return EXT_APPS_SCRIPT_RAW;
 }
 
-/** `ui_render` 工具描述里的 OpenUI Lang 组件签名表 */
+/** `ui_help` 工具返回的 OpenUI Lang 语法手册(含组件签名表) */
 export function openuiPrompt() {
   return OPENUI_PROMPT_RAW;
 }
