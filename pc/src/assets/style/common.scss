@@ -365,30 +365,33 @@ body .el-input-number.is-without-controls .el-input__inner {
 }
 
 /**
- * 容器比桌面窗口窄时(对话内嵌的 widget、窄屏设备), 弹窗不能按桌面尺寸硬撑:
+ * MCP widget 的对话内联窗口只有 ~950px 宽, 弹窗不能按桌面尺寸硬撑:
  * 1250px 会横向溢出, 表格被裁掉、关闭按钮跑到屏幕外。
  *
- * 这里统一把宽度压回视口, 窄容器里搜索区的四/三栅格降成两列。
- * 桌面宽度下 `100vw - 16px` 大于 1250px, 因此主应用视觉无变化。
+ * 必须限定在 widget 文档里(`html.is-mcp-widget`, 由 `widget/main.ts` 打标记)。
+ * 主应用的 `large_dialog` 本来是 `100% - 100px`(1920 宽屏下约 1820px),
+ * 一刀切压到 1250px 会把正常网页的弹窗也缩小。
  */
-.el-dialog.medium_dialog,
-.el-dialog.large_dialog {
-  width: min(1250px, calc(100vw - 16px)) !important;
-  max-width: calc(100vw - 16px) !important;
-}
+html.is-mcp-widget {
+  .el-dialog.medium_dialog,
+  .el-dialog.large_dialog {
+    width: min(1250px, calc(100vw - 16px)) !important;
+    max-width: calc(100vw - 16px) !important;
+  }
 
-.el-dialog.auto_dialog {
-  width: auto !important;
-  max-width: calc(100vw - 16px) !important;
-}
+  .el-dialog.auto_dialog {
+    width: auto !important;
+    max-width: calc(100vw - 16px) !important;
+  }
 
-.el-dialog {
-  max-height: calc(100vh - 16px);
+  .el-dialog {
+    max-height: calc(100vh - 16px);
+  }
 }
 
 @media (max-width: 1100px) {
-  .el-dialog .el-col-6,
-  .el-dialog .el-col-8 {
+  html.is-mcp-widget .el-dialog .el-col-6,
+  html.is-mcp-widget .el-dialog .el-col-8 {
     flex: 0 0 50% !important;
     max-width: 50% !important;
   }

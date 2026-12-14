@@ -66,7 +66,8 @@
 - `schema_search`: 搜索当前服务的 GraphQL schema，定位 Query、Mutation、Input、返回类型和字段签名；会过滤 `findOneOk*` / `findByIdOk*` / `findByIdsOk*`、`getFieldComments*` 和 `*FieldComment`
 - `schema_get`: 按类型名精确返回完整 SDL，适合在搜索后查看某个类型的完整定义；过大的聚合类型会直接拒绝返回
 - `graphql_execute`: 直接在进程内执行 GraphQL query / mutation；顶层 `findAll*` 缺 `page` 会拒绝执行，`pgSize` 缺省按 20，超过 2000 自动降到 2000
-- `rest_call`: 调用 openapi 描述的 HTTP 接口，method 与 path 先用 `schema_search` 且 `source=rest` 查
+- `rest_call`: 调用 openapi 描述的 HTTP 接口，method 与 path 先用 `schema_search` 且 `source=rest` 查；JSON 响应原样返回，非 JSON 响应默认保留前 20 万字符（`mcp_rest_call_max_chars` 可调，设 0 不截断），超限时末尾会带上原文总长度
+- `ui_help`: 返回 OpenUI Lang 的完整语法与组件签名表；第一次写 `ui_render` 的 `lang` 之前必须先调它
 - `ui_render`: 把 OpenUI Lang 画成宿主里的界面（渲染成 pc 的真实组件）；`lang` 只能引用签名表里的组件，数据先用 `graphql_execute` 查真
 - `oss_upload`: 上传附件
 - `oss_download_url`: 生成附件下载链接
@@ -79,7 +80,7 @@
 3. 已经定位到精确类型名后，用 `schema_get` 拉该类型的完整 SDL
 4. 如果是 `findAll*` 列表查询，务必显式传 `page: { pgOffset, pgSize, isResultLimit: true }`；缺 page 会被直接拒绝，`pgSize` 缺省按 20、超过 2000 自动降到 2000，并优先先查对应的 `findCount*`
 5. 再用 `graphql_execute` 调试业务接口
-6. 要把结果画成界面时，把真实数据写进 OpenUI Lang，交给 `ui_render`；组件签名表就在它的工具描述里
+6. 要把结果画成界面时，先调 `ui_help` 拿组件签名表，再把真实数据写进 OpenUI Lang 交给 `ui_render`；同一会话取过一次即可
 7. 附件相关场景再调用 `oss_*`
 
 ## MCP Apps（widget 渲染）
@@ -185,6 +186,19 @@ mcp_rmcp_session_timeout = 300
 - refresh token: 30 天
 - authorization code: 300 秒
 - rmcp session 空闲超时: 300 秒
+
+## 可选：rest_call 响应截断
+
+`rest_call` 只对 **非 JSON** 响应做截断（HTML、CSV、纯文本），JSON 响应一直原样返回。
+
+```dotenv
+mcp_rest_call_max_chars = 200000
+```
+
+- 默认 200000 字符，已足够覆盖绝大多数导出类响应
+- 设 `0` 表示完全不截断
+- 超限时正文末尾会补一句「原文 N 字符，仅保留前 M 字符」，模型据此决定要不要收窄请求
+- 值写错（非整数）会退回默认值，不会让工具报错
 
 ## 可选 Host / Origin allowlist
 

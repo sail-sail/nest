@@ -82,12 +82,17 @@ use super::rest_search;
 use super::rmcp_session_store::RmcpSessionStore;
 use super::schema_search;
 
-const INSTRUCTIONS: &str = "这是内嵌在 rust 后端里的 MCP 调试入口。先调用 session_me 确认当前登录态；如果不清楚 GraphQL 的 Query、Mutation、Input 或返回类型，先用 schema_search 搜索 schema；如果已经定位到精确类型名，再用 schema_get 查看完整 SDL；过大的聚合类型不会直接返回；最后再用 graphql_execute 调试业务接口。非 GraphQL 的 HTTP 接口由 openapi 规范描述，先用 schema_search 且 source=rest 找到 method 和 path，再用 rest_call 调用。对任何 findAll* 查询，都要显式传 page；缺 page 会被直接拒绝，pgSize 缺省按 20，超过 2000 自动降到 2000。附件上传走 oss_upload，下载和图片预览分别用 oss_download_url / oss_image_url。标准客户端可直接走 OAuth 授权码流程；手工调试也可以先调用 POST /mcp/login，得到 authorization 后放到 Authorization: Bearer <token> 请求头里。";
+const INSTRUCTIONS: &str = "这是内嵌在 rust 后端里的 MCP 调试入口。先调用 session_me 确认当前登录态；如果不清楚 GraphQL 的 Query、Mutation、Input 或返回类型，先用 schema_search 搜索 schema；如果已经定位到精确类型名，再用 schema_get 查看完整 SDL；过大的聚合类型不会直接返回；最后再用 graphql_execute 调试业务接口。非 GraphQL 的 HTTP 接口由 openapi 规范描述，先用 schema_search 且 source=rest 找到 method 和 path，再用 rest_call 调用。对任何 findAll* 查询，都要显式传 page；缺 page 会被直接拒绝，pgSize 缺省按 20，超过 2000 自动降到 2000。附件上传走 oss_upload，下载和图片预览分别用 oss_download_url / oss_image_url。要把结果画成界面时，先调 ui_help 拿 OpenUI Lang 的组件签名表，再用 ui_render 渲染。标准客户端可直接走 OAuth 授权码流程；手工调试也可以先调用 POST /mcp/login，得到 authorization 后放到 Authorization: Bearer <token> 请求头里。";
 const SESSION_SWEEP_INTERVAL: Duration = Duration::from_secs(5);
 /// rest_call 自调用的超时时间
 const MCP_REST_CALL_TIMEOUT: Duration = Duration::from_secs(30);
-/// rest_call 非 JSON 响应的最大保留字符数
-const MCP_REST_CALL_MAX_CHARS: usize = 4000;
+/// rest_call 非 JSON 响应的默认最大保留字符数
+///
+/// 只看 `content-type` 不是 json 的响应, JSON 响应一直是原样返回的。默认值给得比较宽松,
+/// 因为模型拿到被砍掉一半的 HTML / CSV 基本没法用, 不如让它自己看到全貌再决定下一步。
+const MCP_REST_CALL_DEFAULT_MAX_CHARS: usize = 200_000;
+/// 覆盖上面的上限, 单位字符; 设 0 表示完全不截断
+const MCP_REST_CALL_MAX_CHARS_ENV: &str = "mcp_rest_call_max_chars";
 
 type McpHttpService = StreamableHttpService<McpServer, McpSessionManager>;
 
@@ -400,6 +405,7 @@ async fn _call_tool(
     "oss_upload" => Ok(this.oss_upload(auth, request.arguments).await),
     "oss_download_url" => Ok(this.oss_download_url(auth, request.arguments).await),
     "oss_image_url" => Ok(this.oss_image_url(auth, request.arguments).await),
+    "ui_help" => Ok(ui_help()),
     "ui_render" => Ok(ui_render(request.arguments)),
     _ => Ok(tool_error_response(format!("tool '{}' not found", request.name), None)),
   }
@@ -717,7 +723,7 @@ impl McpServer {
       return tool_success_response(json!({
         "status": response.status,
         "contentType": response.content_type,
-        "body": truncate_text(response.body, MCP_REST_CALL_MAX_CHARS),
+        "body": truncate_text(response.body, rest_call_max_chars()),
       }));
     }
 
@@ -1144,15 +1150,32 @@ async fn send_rest_request(
   }).await.map_err(|err| err.to_string())?
 }
 
+/// 取 rest_call 非 JSON 响应的保留上限
+///
+/// 0 表示不截断; 配置写错时退回默认值而不是报错, 免得一个环境变量把整个工具打死
+fn rest_call_max_chars() -> usize {
+  let Ok(value) = env::var(MCP_REST_CALL_MAX_CHARS_ENV) else {
+    return MCP_REST_CALL_DEFAULT_MAX_CHARS;
+  };
+  value.trim().parse::<usize>().unwrap_or(MCP_REST_CALL_DEFAULT_MAX_CHARS)
+}
+
+/// 按字符数截断, 并把原文总长度一并告诉模型
+///
+/// 只说「已截断」模型没法判断该不该收窄请求, 带上总量它才知道差多少
 fn truncate_text(
   text: String,
   max_chars: usize,
 ) -> String {
-  if text.chars().count() <= max_chars {
+  if max_chars == 0 {
+    return text;
+  }
+  let total = text.chars().count();
+  if total <= max_chars {
     return text;
   }
   let mut truncated = text.chars().take(max_chars).collect::<String>();
-  truncated.push_str("...(已截断)");
+  truncated.push_str(&format!("...(已截断, 原文 {total} 字符, 仅保留前 {max_chars} 字符)"));
   truncated
 }
 
@@ -1339,11 +1362,19 @@ fn tool_definitions() -> Vec<Tool> {
       })),
     ),
     Tool::new(
+      "ui_help",
+      "返回 OpenUI Lang 的完整语法与组件签名表。第一次给 ui_render 写 lang 之前必须先调用它: 组件名、参数顺序、容器嵌套、画布尺寸都只能以这份签名表为准, 凭记忆写会整段渲染不出来。同一会话里调过一次就不用再调。",
+      schema_object(json!({
+        "type": "object",
+        "properties": {},
+      })),
+    ),
+    Tool::new(
       "ui_render",
       concat!(
-        "把 OpenUI Lang 画成对话内的界面, 宿主会渲染成真实的系统组件(表格、详情、指标卡)。",
-        "先用 graphql_execute 取到真实数据, 再把界面描述写进 lang; 不要编造数据。\n\n",
-        include_str!("ui/openui_prompt.txt"),
+        "把 OpenUI Lang 画成对话内的界面, 宿主会渲染成真实的系统组件(表格、详情、指标卡、表单)。",
+        "先用 graphql_execute 取到真实数据, 再把界面描述写进 lang; 不要编造数据。",
+        "写 lang 之前必须先调 ui_help 拿组件签名表, 不要凭记忆拼组件名和参数顺序。",
       ),
       schema_object(json!({
         "type": "object",
@@ -1372,6 +1403,18 @@ fn schema_object(
   Arc::new(value.as_object().cloned().unwrap_or_default())
 }
 
+/// 返回 OpenUI Lang 的完整语法手册
+///
+/// 这份提示词以前是 `include_str!` 直接拼进 `ui_render` 的工具描述里的, 每个会话
+/// 都要按几千 token 常驻一遍, 而真正画界面是低频操作。改成独立工具后常驻只剩一行
+/// 描述, 由模型在第一次写 lang 之前自己取; 同一个会话里取过一次就留在上下文里,
+/// 后续再画不用重复取。
+fn ui_help() -> CallToolResponse {
+  tool_success_response(json!({
+    "guide": include_str!("ui/openui_prompt.txt"),
+  }))
+}
+
 /// 把 OpenUI Lang 原样交给 widget 渲染
 ///
 /// 这里不做解析也不做鉴权决策: lang 只是界面描述, 真正的数据来自同一次会话里
@@ -1386,7 +1429,12 @@ fn ui_render(arguments: Option<JsonObject>) -> CallToolResponse {
     .to_owned();
 
   if lang.is_empty() {
-    return tool_error_response("lang 不能为空".to_owned(), None);
+    return tool_error_response(
+      "lang 不能为空".to_owned(),
+      Some(json!({
+        "action": "先调 ui_help 拿 OpenUI Lang 的组件签名表, 再按 `root = Page(...)` 写",
+      })),
+    );
   }
 
   let ui_meta = mcp_apps::tool_meta("ui_render");
@@ -1734,17 +1782,22 @@ mod tests {
     assert!(value.get("_meta").is_none());
   }
 
-  /// 组件签名表必须真的编进工具描述, 否则模型不知道该写哪些组件
+  /// 语法手册仍然编在二进制里, 但改由 `ui_help` 按需返回,
+  /// 不能再塞回 `ui_render` 的描述里常驻——那样每个会话都白付几千 token
   #[test]
-  fn ui_render_description_carries_component_signatures() {
+  fn ui_prompt_is_lazy_loaded_via_ui_help() {
     let tools = tool_definitions();
     let ui_render = tools.iter()
       .find(|tool| tool.name.as_ref() == "ui_render")
       .expect("ui_render");
     let description = ui_render.description.as_deref().unwrap_or_default();
-    for signature in ["root = Page", "DataTable(", "KeyValue(", "Stat("] {
-      assert!(description.contains(signature), "missing {signature} in tool description");
-    }
+    assert!(!description.contains("Component Signatures"), "语法手册不该常驻在工具描述里");
+    assert!(description.contains("ui_help"), "描述里要指向 ui_help");
+    assert!(
+      description.len() < 600,
+      "ui_render 描述又胖回去了: {} 字节",
+      description.len()
+    );
 
     let value = serde_json::to_value(ui_render).expect("json");
     assert_eq!(
@@ -1752,6 +1805,17 @@ mod tests {
       json!(mcp_apps::GRAPHQL_RESULT_URI)
     );
     assert_eq!(value["inputSchema"]["required"], json!(["lang"]));
+
+    let ui_help = tools.iter()
+      .find(|tool| tool.name.as_ref() == "ui_help")
+      .expect("ui_help");
+    let value = serde_json::to_value(ui_help).expect("json");
+    assert!(value.get("_meta").is_none(), "ui_help 不渲染界面, 不挂 widget");
+
+    let guide = include_str!("ui/openui_prompt.txt");
+    for signature in ["root = Page", "DataTable(", "KeyValue(", "Stat("] {
+      assert!(guide.contains(signature), "missing {signature} in ui_help guide");
+    }
   }
 
   /// 服务跑在 current_thread runtime 上, 这里固化自调用不会死锁的行为
