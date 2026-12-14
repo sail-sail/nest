@@ -275,6 +275,24 @@ async function uni() {
   await copyDir(`${ uniDir }/dist/build/h5/`, `${ buildDir }/../uni/`);
 }
 
+async function widget() {
+  console.log("widget");
+  // 单发 widget 用: widget 由 build-widget 产出到 ../build/widget, 与 pc/deno/uni 平级
+  const command = new Deno.Command(
+    "npm",
+    {
+      cwd: pcDir,
+      args: ["run", "build-widget"],
+      stderr: "inherit",
+      stdout: "inherit",
+    }
+  );
+  const output = await command.output();
+  if (output.code == 1) {
+    Deno.exit(1);
+  }
+}
+
 async function docs() {
   console.log("docs");
   const command = new Deno.Command(
@@ -342,6 +360,8 @@ for (let i = 0; i < commands.length; i++) {
     await pc();
   } else if (command === "uni") {
     await uni();
+  } else if (command === "widget") {
+    await widget();
   } else if (command === "docs") {
     await docs();
   }

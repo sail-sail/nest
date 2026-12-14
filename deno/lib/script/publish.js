@@ -14,7 +14,7 @@ const envArgs = process.argv;
 const program = new Command();
 program
   .option('--env [value]', '执行环境dev, test, prod')
-  .option('--command [value]', '执行命令 deno,nuxt,docs,pc,uni')
+  .option('--command [value]', '执行命令 deno,nuxt,docs,pc,uni,widget')
   .parse(envArgs);
 
 const options = program.opts();
@@ -153,11 +153,12 @@ console.log(publishPath);
     try {
       let cmd = "";
       cmd += `pm2 stop ${ projectName }`;
-      cmd += ` ; rm -rf ${ publishPath }/pc`
-      cmd += ` ; rm -rf ${ publishPath }/deno`
-      cmd += ` ; rm -rf ${ publishPath }/uni`
       cmd += ` ; mkdir -p ${ publishPath }`;
-      cmd += ` ; mv -f ${ publishPathTmp }/* ${ publishPath }/`;
+      // 按临时目录的顶层项逐个「删旧目标 -> 搬入」, 与具体目录名解耦:
+      // 以前写死 pc/deno/uni, 新增的 widget 漏清理, mv 撞上非空旧目录就报
+      // "cannot overwrite ... Directory not empty", 且因用 ';' 串联被吞掉照样显示"发布完成"。
+      // 现在临时目录里有什么就同步什么, 以后再加平级目录也不用改这里。
+      cmd += ` ; for item in ${ publishPathTmp }/* ; do [ -e "$item" ] || continue ; rm -rf "${ publishPath }/$(basename "$item")" ; mv -f "$item" ${ publishPath }/ ; done`;
       cmd += ` ; rm -rf ${ publishPathTmp }`;
       cmd += ` ; chmod -R 755 ${ publishPath }/deno/${ projectName }`;
       cmd += ` ; cd ${ publishPath }/deno/ && pm2 start ecosystem.config.json`;
@@ -230,6 +231,23 @@ console.log(publishPath);
       cmd += ` ; rm -rf ${ publishPath }/uni`;
       cmd += ` ; mkdir -p ${ publishPath }/uni`;
       cmd += ` ; mv -f ${ publishPathTmp }/uni/* ${ publishPath }/uni/`;
+      let data;
+      try {
+        data = await ssh.exec(cmd);
+      } catch (err) {
+        console.error(err);
+      }
+      if (data) {
+        console.log(data);
+      }
+      continue;
+    }
+    if (cmd === "widget") {
+      let cmd = "echo 'widget'";
+      cmd += ` ; rm -rf ${ publishPath }/widget`;
+      cmd += ` ; mkdir -p ${ publishPath }/widget`;
+      // cp -a 的 'widget/.' 会把目录内容(含隐藏文件)合并进已建好的空目录, 避免 mv 撞非空目录
+      cmd += ` ; cp -a ${ publishPathTmp }/widget/. ${ publishPath }/widget/`;
       let data;
       try {
         data = await ssh.exec(cmd);
