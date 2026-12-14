@@ -2877,7 +2877,7 @@ pub fn validate_wxw_msg(
   // 描述
   chars_max_length(
     input.description.clone(),
-    1024,
+    2048,
     "描述",
   )?;
   
