@@ -113,7 +113,7 @@ CREATE TABLE `wxwork_wxw_msg` (
   `errcode` varchar(5) NOT NULL DEFAULT '' COMMENT '发送状态,dict:wxw_msg_errcode',
   `touser` varchar(256) NOT NULL DEFAULT '' COMMENT '成员ID',
   `title` varchar(64) NOT NULL DEFAULT '' COMMENT '标题',
-  `description` varchar(256) NOT NULL DEFAULT '' COMMENT '描述',
+  `description` varchar(1024) NOT NULL DEFAULT '' COMMENT '描述',
   `url` varchar(1024) NOT NULL DEFAULT '' COMMENT '链接',
   `btntxt` varchar(4) NOT NULL DEFAULT '' COMMENT '按钮文字',
   `errmsg` varchar(256) NOT NULL DEFAULT '' COMMENT '错误信息',

@@ -470,13 +470,21 @@ pub async fn send_card_msg(
     errmsg.chars().take(256).collect::<String>()
   };
 
-  create_wxw_msg(
+  // 企微推送在上面已经完成, 这里只是留痕; 记录失败(如 description 超过列宽)不能
+  // 反过来让业务接口报错, 否则调用方以为保存失败会重试, 同一张卡片就被重复推送
+  let description_len = input.description.chars().count();
+  let mut description: String = input.description.chars().take(1024).collect();
+  if description_len > 1024 {
+    description.push('…');
+  }
+
+  if let Err(err) = create_wxw_msg(
     WxwMsgInput {
       wxw_app_id: wxw_app_id.into(),
       errcode: errcode.to_string().into(),
       touser: input.touser.into(),
       title: input.title.into(),
-      description: input.description.into(),
+      description: description.into(),
       url: input.url.into(),
       btntxt: input.btntxt.into(),
       errmsg: errmsg.into(),
@@ -485,7 +493,11 @@ pub async fn send_card_msg(
       ..Default::default()
     },
     options,
-  ).await?;
+  ).await {
+    error!(
+      "{req_id} 企微消息已推送但记录落库失败(不影响业务): {err:?}",
+    );
+  }
 
   if errcode == 81013 {
     return Ok(false);
