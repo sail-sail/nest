@@ -236,7 +236,7 @@
           >
             
             <el-dropdown-item
-              v-if="exportExcel.workerStatus !== 'RUNNING' && !exportExcel.loading"
+              v-if="permit('export', '导出') && exportExcel.workerStatus !== 'RUNNING' && !exportExcel.loading"
               un-justify-center
               @click="onExport"
             >
@@ -244,7 +244,7 @@
             </el-dropdown-item>
             
             <el-dropdown-item
-              v-else-if="!exportExcel.loading"
+              v-else-if="permit('export', '导出') && !exportExcel.loading"
               un-justify-center
               @click="onCancelExport"
             >
@@ -304,6 +304,7 @@
       </el-button>
       
       <el-dropdown
+        v-if="permit('export', '导出')"
         trigger="click"
         un-m="x-3"
       >
@@ -998,6 +999,10 @@ const exportExcel = $ref(useExportExcelCronJobLogDetail());
 
 /** 导出Excel */
 async function onExport() {
+  if (!await permitAsync("export")) {
+    ElMessage.warning("无权限");
+    return;
+  }
   const search2 = getDataSearch();
   await exportExcel.workerFn(
     toExcelColumns(tableColumns),
