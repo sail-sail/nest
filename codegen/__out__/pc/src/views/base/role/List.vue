@@ -290,7 +290,7 @@
           >
             
             <el-dropdown-item
-              v-if="exportExcel.workerStatus !== 'RUNNING' && !exportExcel.loading"
+              v-if="permit('export', '导出') && exportExcel.workerStatus !== 'RUNNING' && !exportExcel.loading"
               un-justify-center
               @click="onExport"
             >
@@ -298,7 +298,7 @@
             </el-dropdown-item>
             
             <el-dropdown-item
-              v-else-if="!exportExcel.loading"
+              v-else-if="permit('export', '导出') && !exportExcel.loading"
               un-justify-center
               @click="onCancelExport"
             >
@@ -306,7 +306,7 @@
             </el-dropdown-item>
             
             <el-dropdown-item
-              v-if="permit('add', '导入') && !isLocked"
+              v-if="permit('add', '新增') && permit('import', '导入') && !isLocked"
               un-justify-center
               @click="onImportExcel"
             >
@@ -398,6 +398,7 @@
       </el-button>
       
       <el-dropdown
+        v-if="permit('export', '导出')"
         trigger="click"
         un-m="x-3"
       >
@@ -1531,6 +1532,10 @@ const exportExcel = $ref(useExportExcelRole());
 
 /** 导出Excel */
 async function onExport() {
+  if (!await permitAsync("export")) {
+    ElMessage.warning("无权限");
+    return;
+  }
   const search2 = getDataSearch();
   await exportExcel.workerFn(
     toExcelColumns(tableColumns),
@@ -1643,6 +1648,10 @@ async function onDownloadImportTemplate() {
 /** 弹出导入窗口 */
 async function onImportExcel() {
   if (isLocked) {
+    return;
+  }
+  if (!await permitAsync("add") || !await permitAsync("import")) {
+    ElMessage.warning("无权限");
     return;
   }
   if (!uploadFileDialogRef) {
