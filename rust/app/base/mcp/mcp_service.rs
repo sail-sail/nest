@@ -828,8 +828,14 @@ async fn oauth_token_refresh(
     Err(err) => return oauth_token_error_response(StatusCode::BAD_REQUEST, "invalid_scope", &err),
   };
 
+  // 已经被并发请求轮换掉的旧 refresh token（宽限期内）：直接返回当前会话的令牌组，
+  // 不再二次轮换——否则第一个并发请求刚拿到的新 access/refresh token 会被立刻作废。
+  if session.refresh_token != refresh_token {
+    return oauth_token_success_response(session);
+  }
+
   let rotated = match oauth_store::oauth_store()
-    .rotate_session(&session.session_id, scopes, session.resource)
+    .rotate_session_if_current(&session.session_id, &refresh_token, scopes, session.resource)
     .await {
       Ok(rotated) => rotated,
       Err(err) => {
@@ -840,10 +846,25 @@ async fn oauth_token_refresh(
         );
       },
     };
-  let Some(rotated) = rotated else {
-    return oauth_token_error_response(StatusCode::BAD_REQUEST, "invalid_grant", "refresh_token 已失效");
-  };
-  oauth_token_success_response(rotated)
+  match rotated {
+    oauth_store::RotateSessionOutcome::Rotated(next) => {
+      oauth_token_success_response(next)
+    },
+    oauth_store::RotateSessionOutcome::AlreadyRotated(current) => {
+      // 并发里别的请求刚好先完成轮换：返回它生成的那组令牌，不再轮换
+      if current.client_id != client_id {
+        return oauth_token_error_response(
+          StatusCode::BAD_REQUEST,
+          "invalid_grant",
+          "refresh_token 与 client_id 不匹配",
+        );
+      }
+      oauth_token_success_response(current)
+    },
+    oauth_store::RotateSessionOutcome::Invalid => {
+      oauth_token_error_response(StatusCode::BAD_REQUEST, "invalid_grant", "refresh_token 已失效")
+    },
+  }
 }
 
 async fn validate_authorize_query(
