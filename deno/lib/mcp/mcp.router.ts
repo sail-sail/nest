@@ -402,10 +402,24 @@ router.post("/token", async function(ctx) {
       respondOAuthError(ctx, 400, "invalid_target", "resource does not match the originally granted resource");
       return;
     }
-    session.scopes = requestedScopes.length > 0 ? requestedScopes : [ ...session.scopes ];
-    session.resource = requestedResource;
-    await oauthStore.rotateTokens(session);
-    respondJson(ctx, 200, oauthStore.toOAuthTokens(session));
+    // 如果这张 refresh token 已被并发请求轮换掉（宽限期内），直接返回当前会话的令牌组，
+    // 不再二次轮换——否则第一个并发请求刚拿到的新 access/refresh token 会被立刻作废。
+    const nextScopes = requestedScopes.length > 0 ? requestedScopes : [ ...session.scopes ];
+    const rotated = await oauthStore.rotateSessionIfCurrent(
+      session.id,
+      input.refresh_token,
+      nextScopes,
+      requestedResource,
+    );
+    if (rotated.type === "invalid") {
+      respondOAuthError(ctx, 400, "invalid_grant", "refresh_token 已失效");
+      return;
+    }
+    if (rotated.type === "already_rotated" && rotated.session.clientId !== client.client_id) {
+      respondOAuthError(ctx, 400, "invalid_grant", "refresh_token 与 client_id 不匹配");
+      return;
+    }
+    respondJson(ctx, 200, oauthStore.toOAuthTokens(rotated.session));
     return;
   }
 
