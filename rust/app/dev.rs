@@ -135,7 +135,7 @@ pub async fn restart(
   let path = trigger_path();
   let written = path
     .parent()
-    .map(|dir| fs::create_dir_all(dir))
+    .map(fs::create_dir_all)
     .transpose()
     .and_then(|_| fs::write(&path, now_millis().to_string()));
   if let Err(err) = written {
