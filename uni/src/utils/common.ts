@@ -126,7 +126,7 @@ export async function getDictbiz(
       codes,
     },
   }, opt);
-  const result = data.getDictbiz;
+  const result = data?.getDictbiz || [ ];
   return result;
 }
 
