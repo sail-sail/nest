@@ -19,19 +19,19 @@
     "dsh:config": "node ./node_modules/@deepseek-ai/dsh/lib/bin.js --profile sdk --patch ./dsh/patch.yml --dump-config"
   },
   "dependencies": {
-    "@deepseek-ai/dsh": "0.2.2-rc.5",
+    "@deepseek-ai/dsh": "0.3.0-rc.2",
     "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
     "@deepseek-ai/dsh-token-meter": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@hono/node-server": "2.1.11",
+    "@hono/node-server": "2.1.13",
     "@modelcontextprotocol/sdk": "1.32.2",
     "graphql": "17.1.0",
-    "hono": "5.0.1"
+    "hono": "5.0.3"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
     "ssh2-promise": "1.0.3",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "typescript": "7.0.2"
   },
   "allowScripts": {

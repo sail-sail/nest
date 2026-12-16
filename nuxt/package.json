@@ -20,13 +20,13 @@
     "graphql": "17.1.0",
     "swiper": "14.5.0",
     "vue": "3.5.47",
-    "vue-router": "5.7.0"
+    "vue-router": "5.7.1"
   },
   "devDependencies": {
     "@iconify-json/carbon": "1.2.30",
-    "@iconify-json/lucide": "1.2.165",
+    "@iconify-json/lucide": "1.2.166",
     "@iconify-json/radix-icons": "1.2.6",
-    "@iconify-json/tabler": "1.2.50",
+    "@iconify-json/tabler": "1.2.51",
     "@nuxt/eslint": "1.17.0",
     "@nuxt/icon": "2.6.5",
     "@types/file-saver": "2.0.7",
@@ -40,6 +40,6 @@
     "sass": "1.109.0",
     "typescript": "6.0.3",
     "unocss": "66.14.0",
-    "vue-tsc": "3.4.1"
+    "vue-tsc": "3.4.2"
   }
 }

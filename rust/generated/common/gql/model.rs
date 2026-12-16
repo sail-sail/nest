@@ -46,6 +46,9 @@ pub struct SortInput {
   pub order: SortOrderEnum,
 }
 
+// 大小写两套写法都收: MCP/AI 常凭猜测传 ASC/DESC
+// 但 asc 和 ASC 转成前端 TS 枚举成员名后都会变成 Asc, 同名会重复声明,
+// 所以 codegen 侧用 generated/common/script/enum_value_naming.js 把全大写的那对改成 AscUpper/DescUpper
 #[derive(Enum, Default, Copy, Clone, Eq, PartialEq, Debug, Serialize, Deserialize)]
 pub enum SortOrderEnum {
   #[graphql(name = "asc")]

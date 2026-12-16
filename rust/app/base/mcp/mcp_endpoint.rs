@@ -52,8 +52,11 @@ use rmcp::{
     ClientJsonRpcMessage,
     Implementation,
     JsonObject,
+    ListResourcesResult,
     ListToolsResult,
     PaginatedRequestParams,
+    ReadResourceRequestParams,
+    ReadResourceResponse,
     ServerCapabilities,
     ServerConfig,
     ServerJsonRpcMessage,
@@ -64,6 +67,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
 
+use super::mcp_apps;
 use super::mcp_model::{
   McpGraphqlInput,
   McpOssDownloadUrlInput,
@@ -78,12 +82,17 @@ use super::rest_search;
 use super::rmcp_session_store::RmcpSessionStore;
 use super::schema_search;
 
-const INSTRUCTIONS: &str = "这是内嵌在 rust 后端里的 MCP 调试入口。先调用 session_me 确认当前登录态；如果不清楚 GraphQL 的 Query、Mutation、Input 或返回类型，先用 schema_search 搜索 schema；如果已经定位到精确类型名，再用 schema_get 查看完整 SDL；过大的聚合类型不会直接返回；最后再用 graphql_execute 调试业务接口。非 GraphQL 的 HTTP 接口由 openapi 规范描述，先用 schema_search 且 source=rest 找到 method 和 path，再用 rest_call 调用。对任何 findAll* 查询，都要显式传 page；缺 page 会被直接拒绝，pgSize 缺省按 20，超过 2000 自动降到 2000。附件上传走 oss_upload，下载和图片预览分别用 oss_download_url / oss_image_url。标准客户端可直接走 OAuth 授权码流程；手工调试也可以先调用 POST /mcp/login，得到 authorization 后放到 Authorization: Bearer <token> 请求头里。";
+const INSTRUCTIONS: &str = "这是内嵌在 rust 后端里的 MCP 调试入口。先调用 session_me 确认当前登录态；如果不清楚 GraphQL 的 Query、Mutation、Input 或返回类型，先用 schema_search 搜索 schema；如果已经定位到精确类型名，再用 schema_get 查看完整 SDL；过大的聚合类型不会直接返回；最后再用 graphql_execute 调试业务接口。非 GraphQL 的 HTTP 接口由 openapi 规范描述，先用 schema_search 且 source=rest 找到 method 和 path，再用 rest_call 调用。对任何 findAll* 查询，都要显式传 page；缺 page 会被直接拒绝，pgSize 缺省按 20，超过 2000 自动降到 2000。附件上传走 oss_upload，下载和图片预览分别用 oss_download_url / oss_image_url。要把结果画成界面时，先调 ui_help 拿 OpenUI Lang 的组件签名表，再用 ui_render 渲染。标准客户端可直接走 OAuth 授权码流程；手工调试也可以先调用 POST /mcp/login，得到 authorization 后放到 Authorization: Bearer <token> 请求头里。";
 const SESSION_SWEEP_INTERVAL: Duration = Duration::from_secs(5);
 /// rest_call 自调用的超时时间
 const MCP_REST_CALL_TIMEOUT: Duration = Duration::from_secs(30);
-/// rest_call 非 JSON 响应的最大保留字符数
-const MCP_REST_CALL_MAX_CHARS: usize = 4000;
+/// rest_call 非 JSON 响应的默认最大保留字符数
+///
+/// 只看 `content-type` 不是 json 的响应, JSON 响应一直是原样返回的。默认值给得比较宽松,
+/// 因为模型拿到被砍掉一半的 HTML / CSV 基本没法用, 不如让它自己看到全貌再决定下一步。
+const MCP_REST_CALL_DEFAULT_MAX_CHARS: usize = 200_000;
+/// 覆盖上面的上限, 单位字符; 设 0 表示完全不截断
+const MCP_REST_CALL_MAX_CHARS_ENV: &str = "mcp_rest_call_max_chars";
 
 type McpHttpService = StreamableHttpService<McpServer, McpSessionManager>;
 
@@ -305,9 +314,14 @@ impl SessionManager for McpSessionManager {
 impl ServerHandler for McpServer {
   fn get_info(&self) -> ServerConfig {
     let server_name = env::var("server_title")
-      .unwrap_or_else(|_| "pms".to_owned());
+      .unwrap_or_else(|_| "rust".to_owned());
 
-    ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+    ServerConfig::new(
+      ServerCapabilities::builder()
+        .enable_tools()
+        .enable_resources()
+        .build(),
+    )
       .with_server_info(Implementation::new(format!("{server_name}-mcp"), env!("CARGO_PKG_VERSION")))
       .with_instructions(INSTRUCTIONS)
   }
@@ -321,6 +335,33 @@ impl ServerHandler for McpServer {
       tools: tool_definitions(),
       ..Default::default()
     })
+  }
+
+  /// widget 资源列表, 供 host 调试和第三方客户端兜底
+  async fn list_resources(
+    &self,
+    _request: Option<PaginatedRequestParams>,
+    _context: RequestContext<RoleServer>,
+  ) -> std::result::Result<ListResourcesResult, ErrorData> {
+    Ok(ListResourcesResult::with_all_items(mcp_apps::ui_resources()))
+  }
+
+  /// 返回 widget 的 HTML
+  ///
+  /// 和 tools/call 一样要求带 authorization, 避免 widget 源码被匿名抓取;
+  /// HTML 里的绝对地址和 CSP 白名单都用本次请求推导出的对外基地址
+  async fn read_resource(
+    &self,
+    request: ReadResourceRequestParams,
+    context: RequestContext<RoleServer>,
+  ) -> std::result::Result<ReadResourceResponse, ErrorData> {
+    let auth = auth_context_from_request_context(&context).await
+      .map_err(|err| ErrorData::internal_error(err.to_string(), None))?;
+
+    match mcp_apps::read_ui_resource(&request.uri, &auth.request_origin) {
+      Some(result) => Ok(result.into()),
+      None => Err(ErrorData::resource_not_found(request.uri.clone(), None)),
+    }
   }
 
   fn get_tool(
@@ -356,6 +397,7 @@ async fn _call_tool(
 ) -> std::result::Result<CallToolResponse, ErrorData> {
   match request.name.as_ref() {
     "session_me" => Ok(this.session_me(auth).await),
+    "session_authorization" => Ok(this.session_authorization(auth)),
     "schema_search" => Ok(this.schema_search(request.arguments).await),
     "schema_get" => Ok(this.schema_get(request.arguments).await),
     "graphql_execute" => Ok(this.graphql_execute(auth, request.arguments).await),
@@ -363,6 +405,8 @@ async fn _call_tool(
     "oss_upload" => Ok(this.oss_upload(auth, request.arguments).await),
     "oss_download_url" => Ok(this.oss_download_url(auth, request.arguments).await),
     "oss_image_url" => Ok(this.oss_image_url(auth, request.arguments).await),
+    "ui_help" => Ok(ui_help()),
+    "ui_render" => Ok(ui_render(request.arguments)),
     _ => Ok(tool_error_response(format!("tool '{}' not found", request.name), None)),
   }
 }
@@ -386,6 +430,26 @@ impl McpServer {
         "loginInfo": login_info,
         "authModel": auth.auth_model,
         "serverTokenTimeoutSeconds": get_server_tokentimeout(),
+      })),
+      Err(err) => tool_error_response(err.to_string(), None),
+    }
+  }
+
+  /// 给前端签发一个当前登录态的新 JWT
+  ///
+  /// 和 `graphql_execute` 内部用的是同一个 `current_authorization_token`, 所以 token
+  /// 内容与正常业务请求完全一致(同一套 usr/tenant/org), 权限不放大。只把它交给
+  /// widget 这类发不了自定义请求头的地方, 有效期取 `server_tokentimeout`。
+  fn session_authorization(
+    &self,
+    auth: &McpAuthContext,
+  ) -> CallToolResponse {
+    match current_authorization_token(&auth.auth_model) {
+      Ok(authorization) => tool_success_response(json!({
+        "authorization": authorization,
+        "expiresIn": get_server_tokentimeout(),
+        "usrId": auth.auth_model.id.to_string(),
+        "tenantId": auth.auth_model.tenant_id.to_string(),
       })),
       Err(err) => tool_error_response(err.to_string(), None),
     }
@@ -463,10 +527,19 @@ impl McpServer {
       &page_guards,
     );
 
+    // 结果里的 `_meta.ui` 和工具定义保持一致, content 文本仍然是给模型看的兜底
+    let ui_meta = mcp_apps::tool_meta("graphql_execute");
     if has_errors {
-      tool_error_response("GraphQL 执行返回错误".to_owned(), Some(payload))
+      CallToolResult::structured_error(json!({
+        "message": "GraphQL 执行返回错误",
+        "data": payload,
+      }))
+        .with_meta(ui_meta)
+        .into()
     } else {
-      tool_success_response(payload)
+      CallToolResult::structured(payload)
+        .with_meta(ui_meta)
+        .into()
     }
   }
 
@@ -650,7 +723,7 @@ impl McpServer {
       return tool_success_response(json!({
         "status": response.status,
         "contentType": response.content_type,
-        "body": truncate_text(response.body, MCP_REST_CALL_MAX_CHARS),
+        "body": truncate_text(response.body, rest_call_max_chars()),
       }));
     }
 
@@ -850,8 +923,18 @@ fn build_mcp_http_service(
   session_manager: Arc<McpSessionManager>,
   session_store: Arc<RmcpSessionStore>,
 ) -> McpHttpService {
+  // 默认无状态。
+  //
+  // 会话存在内存里时, rust 一重启所有 `Mcp-Session-Id` 就作废, 而宿主(MCP Apps 的
+  // widget 反向调用) 会继续拿旧 id 发 POST, 于是拿到 404 "Session not found"。
+  // 无状态模式下每个 POST 自带完整上下文(鉴权仍逐请求从 Header 取), 重启不再打断任何
+  // 已连接方。确实需要会话语义(SSE 推送、断线重连)时用 mcp_legacy_session=1 打开。
+  let legacy_session = matches!(
+    env::var("mcp_legacy_session").as_deref(),
+    Ok("1" | "true" | "TRUE" | "yes")
+  );
   let mut config = StreamableHttpServerConfig::default()
-    .with_legacy_session_mode(true);
+    .with_legacy_session_mode(legacy_session);
   config = apply_host_origin_policy(config);
 
   let session_store_trait: Arc<dyn SessionStore + Send + Sync + 'static> = session_store.clone();
@@ -1067,23 +1150,48 @@ async fn send_rest_request(
   }).await.map_err(|err| err.to_string())?
 }
 
+/// 取 rest_call 非 JSON 响应的保留上限
+///
+/// 0 表示不截断; 配置写错时退回默认值而不是报错, 免得一个环境变量把整个工具打死
+fn rest_call_max_chars() -> usize {
+  let Ok(value) = env::var(MCP_REST_CALL_MAX_CHARS_ENV) else {
+    return MCP_REST_CALL_DEFAULT_MAX_CHARS;
+  };
+  value.trim().parse::<usize>().unwrap_or(MCP_REST_CALL_DEFAULT_MAX_CHARS)
+}
+
+/// 按字符数截断, 并把原文总长度一并告诉模型
+///
+/// 只说「已截断」模型没法判断该不该收窄请求, 带上总量它才知道差多少
 fn truncate_text(
   text: String,
   max_chars: usize,
 ) -> String {
-  if text.chars().count() <= max_chars {
+  if max_chars == 0 {
+    return text;
+  }
+  let total = text.chars().count();
+  if total <= max_chars {
     return text;
   }
   let mut truncated = text.chars().take(max_chars).collect::<String>();
-  truncated.push_str("...(已截断)");
+  truncated.push_str(&format!("...(已截断, 原文 {total} 字符, 仅保留前 {max_chars} 字符)"));
   truncated
 }
 
 fn tool_definitions() -> Vec<Tool> {
-  vec![
+  let mut tools = vec![
     Tool::new(
       "session_me",
       "返回当前 MCP 请求绑定的登录用户、租户和 token 过期信息。",
+      schema_object(json!({
+        "type": "object",
+        "properties": {},
+      })),
+    ),
+    Tool::new(
+      "session_authorization",
+      "签一个当前登录态的新 JWT（裸 token，无 Bearer 前缀），给 widget、页面脚本这类不能在请求头里带 token 的地方自己发请求用。有效期按 server_tokentimeout，只放内存、不要写日志或落库。",
       schema_object(json!({
         "type": "object",
         "properties": {},
@@ -1253,13 +1361,86 @@ fn tool_definitions() -> Vec<Tool> {
         "required": ["id"],
       })),
     ),
-  ]
+    Tool::new(
+      "ui_help",
+      "返回 OpenUI Lang 的完整语法与组件签名表。第一次给 ui_render 写 lang 之前必须先调用它: 组件名、参数顺序、容器嵌套、画布尺寸都只能以这份签名表为准, 凭记忆写会整段渲染不出来。同一会话里调过一次就不用再调。",
+      schema_object(json!({
+        "type": "object",
+        "properties": {},
+      })),
+    ),
+    Tool::new(
+      "ui_render",
+      concat!(
+        "把 OpenUI Lang 画成对话内的界面, 宿主会渲染成真实的系统组件(表格、详情、指标卡、表单)。",
+        "先用 graphql_execute 取到真实数据, 再把界面描述写进 lang; 不要编造数据。",
+        "写 lang 之前必须先调 ui_help 拿组件签名表, 不要凭记忆拼组件名和参数顺序。",
+      ),
+      schema_object(json!({
+        "type": "object",
+        "properties": {
+          "lang": {
+            "type": "string",
+            "description": "OpenUI Lang 程序文本, 每条语句一行, 必须定义 root = Page(...)"
+          }
+        },
+        "required": ["lang"],
+      })),
+    ),
+  ];
+
+  // 挂 widget 的工具在定义里补 `_meta.ui.resourceUri`, host 见到才会预取并渲染
+  for tool in tools.iter_mut() {
+    tool.meta = mcp_apps::tool_meta(tool.name.as_ref());
+  }
+
+  tools
 }
 
 fn schema_object(
   value: Value,
 ) -> Arc<JsonObject> {
   Arc::new(value.as_object().cloned().unwrap_or_default())
+}
+
+/// 返回 OpenUI Lang 的完整语法手册
+///
+/// 这份提示词以前是 `include_str!` 直接拼进 `ui_render` 的工具描述里的, 每个会话
+/// 都要按几千 token 常驻一遍, 而真正画界面是低频操作。改成独立工具后常驻只剩一行
+/// 描述, 由模型在第一次写 lang 之前自己取; 同一个会话里取过一次就留在上下文里,
+/// 后续再画不用重复取。
+fn ui_help() -> CallToolResponse {
+  tool_success_response(json!({
+    "guide": include_str!("ui/openui_prompt.txt"),
+  }))
+}
+
+/// 把 OpenUI Lang 原样交给 widget 渲染
+///
+/// 这里不做解析也不做鉴权决策: lang 只是界面描述, 真正的数据来自同一次会话里
+/// 前面的 `graphql_execute`, 权限由后端在那些查询/变更里校验。
+fn ui_render(arguments: Option<JsonObject>) -> CallToolResponse {
+  let lang = arguments
+    .as_ref()
+    .and_then(|args| args.get("lang"))
+    .and_then(|value| value.as_str())
+    .map(str::trim)
+    .unwrap_or_default()
+    .to_owned();
+
+  if lang.is_empty() {
+    return tool_error_response(
+      "lang 不能为空".to_owned(),
+      Some(json!({
+        "action": "先调 ui_help 拿 OpenUI Lang 的组件签名表, 再按 `root = Page(...)` 写",
+      })),
+    );
+  }
+
+  let ui_meta = mcp_apps::tool_meta("ui_render");
+  CallToolResult::structured(json!({ "lang": lang }))
+    .with_meta(ui_meta)
+    .into()
 }
 
 fn tool_success_response(
@@ -1566,6 +1747,75 @@ mod tests {
   #[poem::handler]
   async fn ping() -> &'static str {
     "pong"
+  }
+
+  /// 只有挂 widget 的工具才带 `_meta`, 序列化后 key 必须正好是 `_meta`
+  #[test]
+  fn tool_definitions_carry_widget_meta() {
+    let tools = tool_definitions();
+    let graphql = tools.iter()
+      .find(|tool| tool.name.as_ref() == "graphql_execute")
+      .expect("graphql_execute");
+    let value = serde_json::to_value(graphql).expect("json");
+    assert_eq!(
+      value["_meta"]["ui"]["resourceUri"],
+      json!(mcp_apps::GRAPHQL_RESULT_URI)
+    );
+
+    let schema_search = tools.iter()
+      .find(|tool| tool.name.as_ref() == "schema_search")
+      .expect("schema_search");
+    let value = serde_json::to_value(schema_search).expect("json");
+    assert!(value.get("_meta").is_none());
+  }
+
+  /// 签发 token 的工具是纯数据工具, 不挂 widget
+  #[test]
+  fn session_authorization_has_no_widget() {
+    let tools = tool_definitions();
+    let tool = tools.iter()
+      .find(|tool| tool.name.as_ref() == "session_authorization")
+      .expect("session_authorization");
+    let description = tool.description.as_deref().unwrap_or_default();
+    assert!(description.contains("JWT"));
+    let value = serde_json::to_value(tool).expect("json");
+    assert!(value.get("_meta").is_none());
+  }
+
+  /// 语法手册仍然编在二进制里, 但改由 `ui_help` 按需返回,
+  /// 不能再塞回 `ui_render` 的描述里常驻——那样每个会话都白付几千 token
+  #[test]
+  fn ui_prompt_is_lazy_loaded_via_ui_help() {
+    let tools = tool_definitions();
+    let ui_render = tools.iter()
+      .find(|tool| tool.name.as_ref() == "ui_render")
+      .expect("ui_render");
+    let description = ui_render.description.as_deref().unwrap_or_default();
+    assert!(!description.contains("Component Signatures"), "语法手册不该常驻在工具描述里");
+    assert!(description.contains("ui_help"), "描述里要指向 ui_help");
+    assert!(
+      description.len() < 600,
+      "ui_render 描述又胖回去了: {} 字节",
+      description.len()
+    );
+
+    let value = serde_json::to_value(ui_render).expect("json");
+    assert_eq!(
+      value["_meta"]["ui"]["resourceUri"],
+      json!(mcp_apps::GRAPHQL_RESULT_URI)
+    );
+    assert_eq!(value["inputSchema"]["required"], json!(["lang"]));
+
+    let ui_help = tools.iter()
+      .find(|tool| tool.name.as_ref() == "ui_help")
+      .expect("ui_help");
+    let value = serde_json::to_value(ui_help).expect("json");
+    assert!(value.get("_meta").is_none(), "ui_help 不渲染界面, 不挂 widget");
+
+    let guide = include_str!("ui/openui_prompt.txt");
+    for signature in ["root = Page", "DataTable(", "KeyValue(", "Stat("] {
+      assert!(guide.contains(signature), "missing {signature} in ui_help guide");
+    }
   }
 
   /// 服务跑在 current_thread runtime 上, 这里固化自调用不会死锁的行为

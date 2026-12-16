@@ -1,0 +1,27 @@
+/**
+ * `assets/style/common.scss` 是给 pc 主应用写的: 它假设 `#app` 是整页容器,
+ * 于是把 `html/body` 定成 100% 高、flex 竖排, 内容按收缩宽度排列。
+ *
+ * iframe 宿主的根是 `#rust-root`, 直接吃那套规则会把界面挤成窄条, 所以这里把布局
+ * 还原成"块级 + 撑满宽度"。样式基座仍然由 common.scss 提供(弹窗头 `.full_but` 尺寸、
+ * `.el-icon img`、下拉最大高度等), 只覆盖与宿主冲突的部分。
+ */
+
+html,
+body {
+  display: block;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+}
+
+body {
+  /* 与 widget 壳的内联样式保持一致 */
+  padding: 4px;
+  font-size: 13px;
+}
+
+#rust-root {
+  width: 100%;
+}

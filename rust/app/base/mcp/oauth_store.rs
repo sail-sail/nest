@@ -31,6 +31,26 @@ const MEMORY_CODE_SWEEP_INTERVAL_SEC: i64 = 60;
 /// 于是一条成功授权会留下一条几乎永久的记录。这里同样改为写入时按间隔回收。
 const MEMORY_SESSION_SWEEP_INTERVAL_SEC: i64 = 300;
 
+/// 轮换后被替换掉的旧 access token 在内存里的宽限期索引。
+///
+/// 并发请求里有的请求已经读到旧 access token 并发出，此时轮换会把它从有效索引里删掉；
+/// 留一个短宽限期，旧请求仍能解析到同一会话，不会因为令牌刚好轮换而 401。
+#[derive(Debug, Clone)]
+struct RetiredTokenEntry {
+  session_id: String,
+  expires_at: i64,
+}
+
+/// 一次 refresh_token 轮换的结果。
+///
+/// `AlreadyRotated` 表示这张 refresh token 已经被并发请求（或刚刚）轮换过，
+/// 调用方应直接返回当前会话的令牌组，而不是再轮换一次把对方刚拿到的令牌作废。
+pub enum RotateSessionOutcome {
+  Rotated(OAuthSession),
+  AlreadyRotated(OAuthSession),
+  Invalid,
+}
+
 static OAUTH_STORE: OnceLock<OAuthStore> = OnceLock::new();
 
 pub fn oauth_store() -> &'static OAuthStore {
@@ -94,6 +114,10 @@ struct OAuthMemoryStore {
   sessions_by_id: HashMap<String, OAuthSession>,
   sessions_by_access_token: HashMap<String, String>,
   sessions_by_refresh_token: HashMap<String, String>,
+  /// 刚被轮换掉的旧 access token → 会话（access 宽限期）
+  retired_access_tokens: HashMap<String, RetiredTokenEntry>,
+  /// 刚被轮换掉的旧 refresh token → 会话（refresh 宽限期）
+  retired_refresh_tokens: HashMap<String, RetiredTokenEntry>,
   /// 下一次允许清理过期 authorization code 的时间戳，0 表示可以立即清理
   next_code_sweep_at: i64,
   /// 下一次允许清理过期 session 的时间戳，0 表示可以立即清理
@@ -308,19 +332,35 @@ impl OAuthStore {
     }
   }
 
-  pub async fn rotate_session(
+  /// 原子地按「presented_refresh_token 仍是当前 refresh token」做轮换。
+  ///
+  /// - 仍是当前票：轮换出新 access/refresh token，旧票进入宽限期索引；
+  /// - 已被并发请求轮换（旧票仍在宽限期）：不再二次轮换，返回当前会话；
+  /// - 票无效/会话过期：`Invalid`。
+  pub async fn rotate_session_if_current(
     &self,
     session_id: &str,
+    presented_refresh_token: &str,
     scopes: Vec<String>,
     resource: String,
-  ) -> Result<Option<OAuthSession>> {
+  ) -> Result<RotateSessionOutcome> {
     match self.store_type {
       OAuthStoreType::Memory => {
         let mut memory = self.memory.lock().await;
-        Ok(memory.rotate_session(session_id, scopes, resource))
+        Ok(memory.rotate_session_if_current(
+          session_id,
+          presented_refresh_token,
+          scopes,
+          resource,
+        ))
       },
       OAuthStoreType::Redis => {
-        self.redis_rotate_session(session_id, scopes, resource).await
+        self.redis_rotate_session_if_current(
+          session_id,
+          presented_refresh_token,
+          scopes,
+          resource,
+        ).await
       },
     }
   }
@@ -381,28 +421,78 @@ impl OAuthStore {
     Ok(Some(session))
   }
 
-  async fn redis_rotate_session(
+  /// Redis：用 Lua 脚本原子完成「校验仍是当前 refresh token → 写新会话/索引 →
+  /// 旧 access/refresh 索引保留宽限 TTL」。并发请求只有一个会真正轮换，
+  /// 其余拿到当前会话（不再二次轮换），避免第一份刚返回的新令牌立刻失效。
+  async fn redis_rotate_session_if_current(
     &self,
     session_id: &str,
+    presented_refresh_token: &str,
     scopes: Vec<String>,
     resource: String,
-  ) -> Result<Option<OAuthSession>> {
+  ) -> Result<RotateSessionOutcome> {
     let Some(mut session) = self.redis_get_json::<OAuthSession>(&session_key(session_id)).await? else {
-      return Ok(None);
+      return Ok(RotateSessionOutcome::Invalid);
     };
-    let old_access_token = session.access_token.clone();
-    let old_refresh_token = session.refresh_token.clone();
     let now = now_sec();
+    if now >= session.refresh_expires_at {
+      self.redis_revoke_session(session_id).await?;
+      return Ok(RotateSessionOutcome::Invalid);
+    }
+    if session.refresh_token != presented_refresh_token {
+      // 旧票在宽限期内：索引还指向当前会话，直接返回当前会话
+      return match self.redis_find_session_by_refresh_token(presented_refresh_token).await? {
+        Some(current) if current.session_id == session_id => Ok(RotateSessionOutcome::AlreadyRotated(current)),
+        _ => Ok(RotateSessionOutcome::Invalid),
+      };
+    }
+
+    let new_access_token = issue_id("mcp_at");
+    let new_refresh_token = issue_id("mcp_rt");
+    let new_access_expires_at = now + access_token_ttl_sec();
+    let new_refresh_expires_at = now + refresh_token_ttl_sec();
     session.scopes = scopes;
     session.resource = resource;
-    session.access_token = issue_id("mcp_at");
-    session.refresh_token = issue_id("mcp_rt");
-    session.access_expires_at = now + access_token_ttl_sec();
-    session.refresh_expires_at = now + refresh_token_ttl_sec();
-    self.redis_write_session(&session).await?;
-    self.redis_delete_key(&access_index_key(&old_access_token)).await?;
-    self.redis_delete_key(&refresh_index_key(&old_refresh_token)).await?;
-    Ok(Some(session))
+    session.access_token = new_access_token.clone();
+    session.refresh_token = new_refresh_token.clone();
+    session.access_expires_at = new_access_expires_at;
+    session.refresh_expires_at = new_refresh_expires_at;
+    let new_session_json = serde_json::to_string(&session)?;
+    let session_ttl = (new_refresh_expires_at - now).max(1);
+    let access_ttl = (new_access_expires_at - now).max(1);
+    let refresh_ttl = (new_refresh_expires_at - now).max(1);
+    let access_grace = access_token_grace_sec();
+    let refresh_grace = refresh_token_grace_sec();
+
+    let mut conn = self.redis_conn().await?;
+    // 工程里 redis 只开了 tokio-comp（未开 script feature），直接 EVAL（刷新频率低，脚本很小）
+    let result: (i64, String) = redis::cmd("EVAL")
+      .arg(REDIS_ROTATE_SESSION_SCRIPT)
+      .arg(1)
+      .arg(refresh_index_key(presented_refresh_token))
+      .arg(refresh_index_key(""))
+      .arg(session_key(""))
+      .arg(access_index_key(""))
+      .arg(presented_refresh_token)
+      .arg(&new_session_json)
+      .arg(&new_access_token)
+      .arg(&new_refresh_token)
+      .arg(session_ttl)
+      .arg(access_ttl)
+      .arg(refresh_ttl)
+      .arg(access_grace)
+      .arg(refresh_grace)
+      .query_async(&mut conn)
+      .await?;
+
+    match result.0 {
+      1 => Ok(RotateSessionOutcome::Rotated(session)),
+      2 => match serde_json::from_str::<OAuthSession>(&result.1) {
+        Ok(current) if current.session_id == session_id => Ok(RotateSessionOutcome::AlreadyRotated(current)),
+        _ => Ok(RotateSessionOutcome::Invalid),
+      },
+      _ => Ok(RotateSessionOutcome::Invalid),
+    }
   }
 
   async fn redis_revoke_token(
@@ -582,6 +672,7 @@ impl OAuthMemoryStore {
       return;
     }
     self.next_session_sweep_at = now + MEMORY_SESSION_SWEEP_INTERVAL_SEC;
+    self.clean_retired_tokens(now);
     let expired_session_ids = self.sessions_by_id.values()
       .filter(|session| now >= session.refresh_expires_at)
       .map(|session| session.session_id.clone())
@@ -604,51 +695,140 @@ impl OAuthMemoryStore {
     &mut self,
     token: &str,
   ) -> Option<OAuthSession> {
-    let session_id = self.sessions_by_access_token.get(token)?.clone();
-    let session = self.sessions_by_id.get(&session_id)?.clone();
-    if now_sec() >= session.access_expires_at {
+    if let Some(session_id) = self.sessions_by_access_token.get(token).cloned() {
+      if let Some(session) = self.sessions_by_id.get(&session_id).cloned() {
+        let now = now_sec();
+        if now >= session.access_expires_at {
+          self.sessions_by_access_token.remove(token);
+          return None;
+        }
+        if now >= session.refresh_expires_at {
+          self.revoke_session(&session.session_id);
+          return None;
+        }
+        return Some(session);
+      }
       self.sessions_by_access_token.remove(token);
-      return None;
     }
-    if now_sec() >= session.refresh_expires_at {
-      self.revoke_session(&session.session_id);
-      return None;
-    }
-    Some(session)
+    self.find_retired_session(token, true)
   }
 
   fn find_session_by_refresh_token(
     &mut self,
     token: &str,
   ) -> Option<OAuthSession> {
-    let session_id = self.sessions_by_refresh_token.get(token)?.clone();
-    let session = self.sessions_by_id.get(&session_id)?.clone();
-    if now_sec() >= session.refresh_expires_at {
+    if let Some(session_id) = self.sessions_by_refresh_token.get(token).cloned() {
+      if let Some(session) = self.sessions_by_id.get(&session_id).cloned() {
+        if now_sec() >= session.refresh_expires_at {
+          self.revoke_session(&session.session_id);
+          return None;
+        }
+        return Some(session);
+      }
+      self.sessions_by_refresh_token.remove(token);
+    }
+    // 宽限期内刚被轮换掉的旧 refresh token 仍能解析到同一会话
+    self.find_retired_session(token, false)
+  }
+
+  /// 查宽限期索引里的旧令牌；`access` 为 true 查旧 access，否则查旧 refresh。
+  fn find_retired_session(
+    &mut self,
+    token: &str,
+    access: bool,
+  ) -> Option<OAuthSession> {
+    let now = now_sec();
+    let entry = if access {
+      self.retired_access_tokens.get(token).cloned()
+    } else {
+      self.retired_refresh_tokens.get(token).cloned()
+    }?;
+    if now >= entry.expires_at {
+      if access {
+        self.retired_access_tokens.remove(token);
+      } else {
+        self.retired_refresh_tokens.remove(token);
+      }
+      return None;
+    }
+    let Some(session) = self.sessions_by_id.get(&entry.session_id).cloned() else {
+      return None;
+    };
+    if now >= session.refresh_expires_at {
       self.revoke_session(&session.session_id);
+      return None;
+    }
+    if access && now >= session.access_expires_at {
+      self.retired_access_tokens.remove(token);
       return None;
     }
     Some(session)
   }
 
-  fn rotate_session(
+  fn clean_retired_tokens(
+    &mut self,
+    now: i64,
+  ) {
+    self.retired_access_tokens.retain(|_, entry| entry.expires_at > now);
+    self.retired_refresh_tokens.retain(|_, entry| entry.expires_at > now);
+  }
+
+  fn rotate_session_if_current(
     &mut self,
     session_id: &str,
+    presented_refresh_token: &str,
     scopes: Vec<String>,
     resource: String,
-  ) -> Option<OAuthSession> {
-    let session = self.sessions_by_id.get_mut(session_id)?;
-    self.sessions_by_access_token.remove(&session.access_token);
-    self.sessions_by_refresh_token.remove(&session.refresh_token);
+  ) -> RotateSessionOutcome {
+    let Some(session) = self.sessions_by_id.get(session_id).cloned() else {
+      return RotateSessionOutcome::Invalid;
+    };
     let now = now_sec();
+    if now >= session.refresh_expires_at {
+      self.revoke_session(session_id);
+      return RotateSessionOutcome::Invalid;
+    }
+    if session.refresh_token != presented_refresh_token {
+      // 并发请求里别的调用已经轮换过：旧票若仍在宽限期，返回当前会话，不再二次轮换
+      return match self.find_retired_session(presented_refresh_token, false) {
+        Some(current) if current.session_id == session_id => RotateSessionOutcome::AlreadyRotated(current),
+        _ => RotateSessionOutcome::Invalid,
+      };
+    }
+
+    let old_access_token = session.access_token.clone();
+    let old_refresh_token = session.refresh_token.clone();
+    self.sessions_by_access_token.remove(&old_access_token);
+    self.sessions_by_refresh_token.remove(&old_refresh_token);
+    let access_grace = access_token_grace_sec();
+    if access_grace > 0 {
+      self.retired_access_tokens.insert(old_access_token, RetiredTokenEntry {
+        session_id: session_id.to_owned(),
+        expires_at: now + access_grace,
+      });
+    }
+    let refresh_grace = refresh_token_grace_sec();
+    if refresh_grace > 0 {
+      self.retired_refresh_tokens.insert(old_refresh_token, RetiredTokenEntry {
+        session_id: session_id.to_owned(),
+        expires_at: now + refresh_grace,
+      });
+    }
+    self.clean_retired_tokens(now);
+
+    let Some(session) = self.sessions_by_id.get_mut(session_id) else {
+      return RotateSessionOutcome::Invalid;
+    };
     session.scopes = scopes;
     session.resource = resource;
     session.access_token = issue_id("mcp_at");
     session.refresh_token = issue_id("mcp_rt");
     session.access_expires_at = now + access_token_ttl_sec();
     session.refresh_expires_at = now + refresh_token_ttl_sec();
-    self.sessions_by_access_token.insert(session.access_token.clone(), session.session_id.clone());
-    self.sessions_by_refresh_token.insert(session.refresh_token.clone(), session.session_id.clone());
-    Some(session.clone())
+    let rotated = session.clone();
+    self.sessions_by_access_token.insert(rotated.access_token.clone(), session_id.to_owned());
+    self.sessions_by_refresh_token.insert(rotated.refresh_token.clone(), session_id.to_owned());
+    RotateSessionOutcome::Rotated(rotated)
   }
 
   fn revoke_token(
@@ -680,6 +860,8 @@ impl OAuthMemoryStore {
     };
     self.sessions_by_access_token.remove(&session.access_token);
     self.sessions_by_refresh_token.remove(&session.refresh_token);
+    self.retired_access_tokens.retain(|_, entry| entry.session_id != session_id);
+    self.retired_refresh_tokens.retain(|_, entry| entry.session_id != session_id);
     true
   }
 }
@@ -817,12 +999,86 @@ fn now_sec() -> i64 {
     .as_secs() as i64
 }
 
+/// Redis 原子刷新脚本。
+///
+/// 以 `KEYS[1] = refresh_index_key(presented_refresh_token)` 定位会话：
+/// - 索引或会话不存在 → {0, ''}
+/// - 会话里的 refresh_token 已不是 presented（并发请求刚轮换过）→ {2, 当前会话 JSON}，不二次轮换
+/// - 仍是当前票 → 写新会话/新索引，旧 access/refresh 索引改成宽限 TTL（grace=0 则删除），返回 {1, 新会话 JSON}
+const REDIS_ROTATE_SESSION_SCRIPT: &str = r#"
+local refresh_prefix = ARGV[1]
+local session_prefix = ARGV[2]
+local access_prefix = ARGV[3]
+local presented = ARGV[4]
+local new_session_json = ARGV[5]
+local new_access_token = ARGV[6]
+local new_refresh_token = ARGV[7]
+local session_ttl = tonumber(ARGV[8])
+local access_ttl = tonumber(ARGV[9])
+local refresh_ttl = tonumber(ARGV[10])
+local access_grace = tonumber(ARGV[11])
+local refresh_grace = tonumber(ARGV[12])
+
+local session_id = redis.call('GET', KEYS[1])
+if not session_id then
+  return {0, ''}
+end
+local session_key = session_prefix .. session_id
+local raw = redis.call('GET', session_key)
+if not raw then
+  return {0, ''}
+end
+local current = cjson.decode(raw)
+if current['refresh_token'] ~= presented then
+  return {2, raw}
+end
+
+redis.call('SETEX', session_key, session_ttl, new_session_json)
+redis.call('SETEX', access_prefix .. new_access_token, access_ttl, session_id)
+redis.call('SETEX', refresh_prefix .. new_refresh_token, refresh_ttl, session_id)
+
+local old_access = current['access_token']
+local old_refresh = current['refresh_token']
+if access_grace > 0 then
+  redis.call('EXPIRE', access_prefix .. old_access, access_grace)
+else
+  redis.call('DEL', access_prefix .. old_access)
+end
+if refresh_grace > 0 then
+  redis.call('EXPIRE', refresh_prefix .. old_refresh, refresh_grace)
+else
+  redis.call('DEL', refresh_prefix .. old_refresh)
+end
+return {1, new_session_json}
+"#;
+
 fn access_token_ttl_sec() -> i64 {
   env_ttl("mcp_oauth_access_token_timeout", 10 * 365 * 24 * 60 * 60)
 }
 
 fn refresh_token_ttl_sec() -> i64 {
   env_ttl("mcp_oauth_refresh_token_timeout", 30 * 24 * 60 * 60)
+}
+
+/// 轮换后旧 access token 的宽限期（秒），0 表示不保留宽限。
+fn access_token_grace_sec() -> i64 {
+  env_non_negative("mcp_oauth_access_token_grace_seconds", 120)
+}
+
+/// 轮换后旧 refresh token 的宽限期（秒），0 表示不保留宽限。
+fn refresh_token_grace_sec() -> i64 {
+  env_non_negative("mcp_oauth_refresh_token_grace_seconds", 300)
+}
+
+fn env_non_negative(
+  key: &str,
+  default_value: i64,
+) -> i64 {
+  env::var(key)
+    .ok()
+    .and_then(|value| value.trim().parse::<i64>().ok())
+    .filter(|value| *value >= 0)
+    .unwrap_or(default_value)
 }
 
 fn authorization_code_ttl_sec() -> i64 {
@@ -838,4 +1094,163 @@ fn env_ttl(
     .and_then(|value| value.trim().parse::<i64>().ok())
     .filter(|value| *value > 0)
     .unwrap_or(default_value)
+}
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn memory_store() -> OAuthStore {
+    OAuthStore {
+      store_type: OAuthStoreType::Memory,
+      memory: Mutex::new(OAuthMemoryStore::default()),
+      redis_pool: None,
+    }
+  }
+
+  fn insert_session(store: &mut OAuthStore) -> OAuthSession {
+    let session = build_session(
+      "client-1".to_owned(),
+      vec!["mcp:tools".to_owned()],
+      "http://localhost/mcp".to_owned(),
+      AuthModel::default(),
+    );
+    store.memory.get_mut().attach_session(session.clone());
+    session
+  }
+
+  fn scopes() -> Vec<String> {
+    vec!["mcp:tools".to_owned()]
+  }
+
+  #[tokio::test]
+  async fn rotate_keeps_old_tokens_in_grace_and_reused_refresh_returns_current_tokens() {
+    let mut store = memory_store();
+    let session = insert_session(&mut store);
+    let old_access = session.access_token.clone();
+    let old_refresh = session.refresh_token.clone();
+
+    let rotated = store.rotate_session_if_current(
+      &session.session_id,
+      &old_refresh,
+      scopes(),
+      session.resource.clone(),
+    ).await.unwrap();
+    let RotateSessionOutcome::Rotated(next) = rotated else {
+      panic!("expected Rotated");
+    };
+    assert_ne!(next.access_token, old_access);
+    assert_ne!(next.refresh_token, old_refresh);
+
+    // 新令牌有效；宽限期内旧 access token 仍解析到同一会话，旧 refresh token 可查到当前会话
+    assert_eq!(
+      store.find_session_by_access_token(&next.access_token).await.unwrap().unwrap().session_id,
+      session.session_id,
+    );
+    assert_eq!(
+      store.find_session_by_access_token(&old_access).await.unwrap().unwrap().session_id,
+      session.session_id,
+    );
+    assert_eq!(
+      store.find_session_by_refresh_token(&old_refresh).await.unwrap().unwrap().session_id,
+      session.session_id,
+    );
+
+    // 再拿旧 refresh token 轮换：不二次轮换，返回当前同一组令牌
+    let again = store.rotate_session_if_current(
+      &session.session_id,
+      &old_refresh,
+      scopes(),
+      session.resource.clone(),
+    ).await.unwrap();
+    let RotateSessionOutcome::AlreadyRotated(current) = again else {
+      panic!("expected AlreadyRotated");
+    };
+    assert_eq!(current.access_token, next.access_token);
+    assert_eq!(current.refresh_token, next.refresh_token);
+    let active = store.find_session_by_access_token(&next.access_token).await.unwrap().unwrap();
+    assert_eq!(active.access_token, next.access_token);
+    assert_eq!(active.refresh_token, next.refresh_token);
+  }
+
+  #[tokio::test]
+  async fn concurrent_refresh_only_rotates_once_and_both_get_same_tokens() {
+    let mut store = memory_store();
+    let session = insert_session(&mut store);
+    let old_refresh = session.refresh_token.clone();
+
+    let (first, second) = tokio::join!(
+      store.rotate_session_if_current(&session.session_id, &old_refresh, scopes(), session.resource.clone()),
+      store.rotate_session_if_current(&session.session_id, &old_refresh, scopes(), session.resource.clone()),
+    );
+
+    let mut rotated_count = 0;
+    let mut tokens = Vec::new();
+    for outcome in [ first.unwrap(), second.unwrap() ] {
+      match outcome {
+        RotateSessionOutcome::Rotated(next) => {
+          rotated_count += 1;
+          tokens.push((next.access_token, next.refresh_token));
+        },
+        RotateSessionOutcome::AlreadyRotated(current) => {
+          tokens.push((current.access_token, current.refresh_token));
+        },
+        RotateSessionOutcome::Invalid => panic!("expected rotated/already-rotated"),
+      }
+    }
+    assert_eq!(rotated_count, 1, "并发刷新只能真正轮换一次");
+    assert_eq!(tokens[0], tokens[1], "并发请求必须拿到同一组新令牌");
+    assert_ne!(tokens[0].0, session.access_token);
+    assert_ne!(tokens[0].1, old_refresh);
+  }
+
+  #[tokio::test]
+  async fn expired_grace_or_revoked_session_drops_old_tokens() {
+    let mut store = memory_store();
+    let session = insert_session(&mut store);
+    let old_access = session.access_token.clone();
+    let old_refresh = session.refresh_token.clone();
+    let rotated = store.rotate_session_if_current(
+      &session.session_id,
+      &old_refresh,
+      scopes(),
+      session.resource.clone(),
+    ).await.unwrap();
+    let RotateSessionOutcome::Rotated(next) = rotated else {
+      panic!("expected Rotated");
+    };
+
+    {
+      let memory = store.memory.get_mut();
+      memory.retired_access_tokens.get_mut(&old_access).unwrap().expires_at = now_sec() - 1;
+      memory.retired_refresh_tokens.get_mut(&old_refresh).unwrap().expires_at = now_sec() - 1;
+    }
+    assert!(store.find_session_by_access_token(&old_access).await.unwrap().is_none());
+    assert!(store.find_session_by_refresh_token(&old_refresh).await.unwrap().is_none());
+
+    // 再轮换一次，让 next 那组令牌进入宽限期；撤销会话后新旧令牌都应立即失效
+    let second = store.rotate_session_if_current(
+      &session.session_id,
+      &next.refresh_token,
+      scopes(),
+      session.resource.clone(),
+    ).await.unwrap();
+    let RotateSessionOutcome::Rotated(third) = second else {
+      panic!("expected Rotated");
+    };
+    assert!(store.find_session_by_access_token(&next.access_token).await.unwrap().is_some());
+    assert!(store.revoke_token(&third.access_token, Some("client-1")).await.unwrap());
+    assert!(store.find_session_by_access_token(&next.access_token).await.unwrap().is_none());
+    assert!(store.find_session_by_access_token(&third.access_token).await.unwrap().is_none());
+    assert!(store.find_session_by_refresh_token(&next.refresh_token).await.unwrap().is_none());
+    assert!(store.find_session_by_refresh_token(&third.refresh_token).await.unwrap().is_none());
+    assert!(matches!(
+      store.rotate_session_if_current(
+        &session.session_id,
+        &third.refresh_token,
+        scopes(),
+        session.resource.clone(),
+      ).await.unwrap(),
+      RotateSessionOutcome::Invalid
+    ));
+  }
 }

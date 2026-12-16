@@ -14,6 +14,9 @@ const config: CodegenConfig = {
       ],
       "config": {
         "useTypeImports": true,
+        "namingConvention": {
+          "enumValues": "./generated/common/script/graphql_enum_value_naming.js#convertEnumValueName",
+        },
         "scalars": {
           "Decimal": {
             "input": "InstanceType<typeof import(\"decimal.js\").default>",
@@ -110,6 +113,9 @@ const config: CodegenConfig = {
       ],
       "config": {
         "useTypeImports": true,
+        "namingConvention": {
+          "enumValues": "./generated/common/script/graphql_enum_value_naming.js#convertEnumValueName",
+        },
         "scalars": {
           "Decimal": {
             "input": "InstanceType<typeof import(\"decimal.js\").default>",
