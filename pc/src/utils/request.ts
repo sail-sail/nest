@@ -4,7 +4,11 @@ import useUsrStore from "../store/usr.ts";
 import useIndexStore from "../store/index.ts";
 import { saveAs } from "../compositions/download.ts";
 
-export const baseURL = "";
+// 基地址单独成模块: widget 只引它就能改地址, 不用把整个 request.ts 的依赖链
+// (WxWorkUtil → store/tabs → router → layout)带进 iframe 产物
+import { baseURL } from "./base-url.ts";
+
+export { baseURL, setBaseURL } from "./base-url.ts";
 
 export async function request<T>(
   config: {

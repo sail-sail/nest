@@ -1,3 +1,4 @@
+pub mod mcp_apps;
 pub mod mcp_model;
 pub mod mcp_endpoint;
 pub mod mcp_resful;

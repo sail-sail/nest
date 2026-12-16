@@ -128,7 +128,7 @@ export async function getDictbiz(
       codes,
     },
   }, opt);
-  const data: GetDictbiz[][] = res.getDictbiz;
+  const data: GetDictbiz[][] = res?.getDictbiz || [ ];
   // for (let i = 0; i < codes.length; i++) {
   //   const code = codes[i];
   //   const item = data[i];
