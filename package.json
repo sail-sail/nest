@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "start": "cd pc && npm start",
-	"restart": "cd rust && node ./generated/common/script/restart.mjs",
+	  "restart": "cd rust && npm run restart",
     "start:pc": "cd pc && npm start",
     "start:rust": "cd rust && cargo run",
     "start:agent": "cd agent && pnpm dev",
