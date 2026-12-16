@@ -5,6 +5,7 @@
   "license": "MIT",
   "scripts": {
     "start": "cd pc && npm start",
+    "restart": "cd deno && npm run restart",
     "start:pc": "cd pc && npm start",
     "start:deno": "cd deno && npm start",
     "start:agent": "cd agent && pnpm dev",

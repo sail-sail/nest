@@ -32,6 +32,49 @@ const hasSummary = columns.some((column) => column.showSummary);
 
 const tableFieldPermit = columns.some((item) => item.fieldPermit);
 
+// serverForceReadonly: 服务端独占写入的字段, creates / updateById 强制置空, 忽略前端传值
+const serverForceReadonlyColumns = columns.filter((column) => {
+  if (column.ignoreCodegen || column.serverForceReadonly !== true) {
+    return false;
+  }
+  const column_name = column.COLUMN_NAME;
+  if (
+    [
+      "id",
+      "tenant_id",
+      "is_sys",
+      "is_deleted",
+      "create_usr_id",
+      "create_time",
+      "update_usr_id",
+      "update_time",
+    ].includes(column_name)
+  ) return false;
+  return true;
+}).map((column) => {
+  const column_name = column.COLUMN_NAME;
+  const foreignKey = column.foreignKey;
+  const data_type = column.DATA_TYPE;
+  let modelLabel = column.modelLabel;
+  if (foreignKey && foreignKey.lbl && !modelLabel) {
+    modelLabel = column_name + "_" + foreignKey.lbl;
+  } else if (!foreignKey && !modelLabel) {
+    modelLabel = column_name + "_lbl";
+  }
+  const hasModelLabel = !!column.modelLabel
+    || !!column.dict
+    || !!column.dictbiz
+    || data_type === "date"
+    || data_type === "datetime"
+    || !!(foreignKey && foreignKey.lbl);
+  return {
+    name: column_name,
+    modelLabel: hasModelLabel ? modelLabel : null,
+    // 日期/时间可空字段在 Input 里会额外生成 _save_null, 客户端也能传, 必须一起清掉
+    hasSaveNull: (data_type === "date" || data_type === "datetime") && column.IS_NULLABLE === "YES",
+  };
+});
+
 // 审核
 const hasAudit = !!opts?.audit;
 let hasReviewed = false;
@@ -830,7 +873,23 @@ export async function creates<#=Table_Up2#>(
     
     intoInput<#=Table_Up#>(input);
     
-    await setIdByLbl<#=Table_Up2#>(input);
+    await setIdByLbl<#=Table_Up2#>(input);<#
+    if (serverForceReadonlyColumns.length > 0) {
+      for (const col of serverForceReadonlyColumns) {
+  #>
+    
+    input.<#=col.name#> = undefined;<#
+        if (col.modelLabel) {
+  #>
+    input.<#=col.modelLabel#> = undefined;<#
+        }
+        if (col.hasSaveNull) {
+  #>
+    input.<#=col.name#>_save_null = false;<#
+        }
+      }
+    }
+  #>
     
   }
   const uniqueType = unique_type;
@@ -893,6 +952,21 @@ export async function updateById<#=Table_Up2#>(
   intoInput<#=Table_Up#>(input);
   
   await setIdByLbl<#=Table_Up2#>(input);<#
+  if (serverForceReadonlyColumns.length > 0) {
+    for (const col of serverForceReadonlyColumns) {
+  #>
+  input.<#=col.name#> = undefined;<#
+      if (col.modelLabel) {
+  #>
+  input.<#=col.modelLabel#> = undefined;<#
+      }
+      if (col.hasSaveNull) {
+  #>
+  input.<#=col.name#>_save_null = false;<#
+      }
+    }
+  }
+  #><#
   if (!is_with_auth_optional) {
   #>
   
