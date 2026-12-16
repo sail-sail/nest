@@ -695,6 +695,26 @@ export interface TableColumn {
    * 不允许修改, 不允许增加, 不在导入模板中显示, 默认为false
    */
   readonly?: boolean,
+
+  /**
+   * 严格只读: 服务端独占写入, 默认为false
+   *
+   * 为 true 时, 生成的 resolver 在 creates 和 updateById 中强制把该字段
+   * (以及对应的 _lbl / _save_null 字段) 置空, 忽略前端传入的值,
+   * 只由服务端逻辑(如跟进回写)写入, 避免前端伪造。
+   *
+   * 注: rust 侧置为 None; deno 侧字段置为 undefined, _save_null 置为 false
+   */
+  serverForceReadonly?: boolean,
+
+  /**
+   * 严格只读: 服务端独占写入, 默认为false
+   *
+   * 为 true 时, 生成的 resolver 在 creates 和 update_by_id 中强制把该字段
+   * (以及对应的 _lbl / _save_null 字段)置为 None, 忽略前端传入的值,
+   * 只由服务端逻辑(如跟进回写)写入, 避免前端伪造。
+   */
+  serverForceReadonly?: boolean,
   
   /**
    * readonly 时的占位符
