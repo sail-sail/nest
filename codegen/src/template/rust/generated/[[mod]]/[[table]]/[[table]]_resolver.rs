@@ -34,6 +34,49 @@ const hasNoEdit = columns.some((column) => {
   ) return false;
   return column.noEdit;
 });
+// serverForceReadonly: 服务端独占写入的字段, resolver 的 creates / update_by_id 强制置 None
+const serverForceReadonlyColumns = columns.filter((column) => {
+  if (column.ignoreCodegen || column.serverForceReadonly !== true) {
+    return false;
+  }
+  const column_name = column.COLUMN_NAME;
+  if (
+    [
+      "id",
+      "tenant_id",
+      "is_sys",
+      "is_deleted",
+      "create_usr_id",
+      "create_time",
+      "update_usr_id",
+      "update_time",
+    ].includes(column_name)
+  ) return false;
+  return true;
+}).map((column) => {
+  const column_name = column.COLUMN_NAME;
+  const foreignKey = column.foreignKey;
+  const data_type = column.DATA_TYPE;
+  let modelLabel = column.modelLabel;
+  if (foreignKey && foreignKey.lbl && !modelLabel) {
+    modelLabel = column_name + "_" + foreignKey.lbl;
+  } else if (!foreignKey && !modelLabel) {
+    modelLabel = column_name + "_lbl";
+  }
+  const hasModelLabel = !!column.modelLabel
+    || !!column.dict
+    || !!column.dictbiz
+    || data_type === "date"
+    || data_type === "datetime"
+    || !!(foreignKey && foreignKey.lbl);
+  return {
+    name: rustKeyEscape(column_name),
+    rawName: column_name,
+    modelLabel: hasModelLabel ? modelLabel : null,
+    // 日期/时间可空字段在 Input 里会额外生成 _save_null, 客户端也能传, 必须一起清掉
+    hasSaveNull: (data_type === "date" || data_type === "datetime") && column.IS_NULLABLE === "YES",
+  };
+});
 const Table_Up = tableUp.split("_").map(function(item) {
   return item.substring(0, 1).toUpperCase() + item.substring(1);
 }).join("");
@@ -953,6 +996,21 @@ pub async fn creates_<#=table#>(
     }
     #><#
     }
+    #><#
+    if (serverForceReadonlyColumns.length > 0) {
+      for (const col of serverForceReadonlyColumns) {
+    #>
+    input.<#=col.name#> = None;<#
+        if (col.modelLabel) {
+    #>
+    input.<#=col.modelLabel#> = None;<#
+        }
+        if (col.hasSaveNull) {
+    #>
+    input.<#=col.rawName#>_save_null = None;<#
+        }
+      }
+    }
     #>
     inputs2.push(input);
   }
@@ -1103,6 +1161,32 @@ pub async fn update_by_id_<#=table#>(
   let input = <#=table#>_service::set_id_by_lbl_<#=table#>(
     input,
   ).await?;<#
+  if (serverForceReadonlyColumns.length > 0) {
+  #>
+  
+  let mut input = input;<#
+  }
+  #><#
+  if (serverForceReadonlyColumns.length > 0) {
+    for (const col of serverForceReadonlyColumns) {
+  #>
+  input.<#=col.name#> = None;<#
+      if (col.modelLabel) {
+  #>
+  input.<#=col.modelLabel#> = None;<#
+      }
+      if (col.hasSaveNull) {
+  #>
+  input.<#=col.rawName#>_save_null = None;<#
+      }
+    }
+  }
+  #><#
+  if (serverForceReadonlyColumns.length > 0) {
+  #>
+  let input = input;<#
+  }
+  #><#
   if (!is_with_auth_optional) {
   #>
   
